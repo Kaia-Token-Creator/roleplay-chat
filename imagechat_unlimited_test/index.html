@@ -3073,7 +3073,7 @@ donateModal?.addEventListener("click", e => {
       <button class="videoPayX" id="shortsClose" type="button" aria-label="Close">✕</button>
     </div>
     <div class="videoPayBody">
-      <p>Turn your current chat into a vertical 9:16 video. Messages appear one by one at 2× speed with a pop sound, using the chat room design, original character profile pictures and available chat images.</p>
+      <p>Turn your current chat into a vertical 9:16 video. Messages are typed out at 2× speed with typewriter pop sounds. Each photo appears with a single pop. Your original chat design and character profile pictures are preserved.</p>
       <p>Your conversation stays on this device. No messages are changed or uploaded. Existing videos appear as still frames when available. Only messages currently shown can be included.</p>
       <p>Keep this tab visible until rendering finishes. Long chats may take several minutes. Review the video before sharing it publicly.</p>
       <label>Resolution: <select id="shortsResolution" class="xBtn"><option value="1080">1080 × 1920</option><option value="720">720 × 1280 (lighter)</option></select></label>
@@ -3101,6 +3101,8 @@ donateModal?.addEventListener("click", e => {
   let job=null, resultUrl=null;
   const W=360,H=640,TOP=99,BOTTOM=590,VH=BOTTOM-TOP,SPEED=2;
   const FONT='Inter, Arial, sans-serif';
+  const LEAD=.15, TAIL=.6, TYPE_CPS=18*SPEED, KEY_INTERVAL=.085;
+  const graphemes=value=>typeof Intl.Segmenter==="function"?Array.from(new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(value),s=>s.segment):Array.from(value);
   const abortError=()=>new DOMException("Rendering cancelled","AbortError");
   function check(j){if(j.cancelled)throw abortError();}
   function releaseResult(){
@@ -3241,7 +3243,8 @@ donateModal?.addEventListener("click", e => {
         height+=6;const dy=height;height+=h;return {...item,w,h,dy};
       });
       height+=padY;
-      result.push({...m,avatar,lines,images,width,height,y,x:m.me?W-theme.pad-aw-m.gap-width:theme.pad+aw+m.gap,padX,nameY,bodyY});
+      const glyphLines=lines.map(graphemes),glyphCount=glyphLines.reduce((n,line)=>n+line.length,0);
+      result.push({...m,avatar,lines,glyphLines,glyphCount,images,width,height,y,x:m.me?W-theme.pad-aw-m.gap-width:theme.pad+aw+m.gap,padX,padY,nameY,bodyY});
       y+=Math.max(height,aw)+m.margin;
       status.textContent="Preparing chat "+(i+1)+"/"+rows.length+"…";
     }
@@ -3254,12 +3257,13 @@ donateModal?.addEventListener("click", e => {
   function label(ctx,text,x,y,style,max){
     ctx.font=style.font;ctx.fillStyle=style.color;ctx.textBaseline="middle";ctx.fillText(fitText(ctx,text,max),x,y);ctx.textBaseline="alphabetic";
   }
-  function draw(ctx,messages,visible,scroll,theme){
+  function draw(ctx,messages,visible,scroll,theme,state=null){
     ctx.fillStyle=theme.bg;ctx.fillRect(0,0,W,H);
     ctx.save();ctx.beginPath();ctx.rect(0,TOP,W,VH);ctx.clip();
     for(let i=0;i<=visible&&i<messages.length;i++){
       const m=messages[i],y=TOP+m.y-scroll,b=m.bstyle,n=m.nstyle,body=m.bodyStyle,aw=m.avatarSize;
-      if(y+Math.max(m.height,aw)<TOP||y>BOTTOM)continue;
+      const active=i===visible&&state?state:null,shownHeight=active?active.height:m.height;
+      if(y+Math.max(shownHeight,aw)<TOP||y>BOTTOM)continue;
       const ax=m.me?W-theme.pad-aw:theme.pad;
       shape(ctx,ax,y,aw,aw,m.wstyle.radius,m.wstyle.bg,m.wstyle.border);
       if(m.avatar&&!m.me){
@@ -3268,12 +3272,18 @@ donateModal?.addEventListener("click", e => {
         ctx.drawImage(a,(a.naturalWidth-sz)/2,(a.naturalHeight-sz)/2,sz,sz,ax+1,y+1,aw-2,aw-2);ctx.restore();
       }else{ctx.textAlign="center";label(ctx,m.avatarLabel,ax+aw/2,y+aw/2,m.wstyle,aw-2);ctx.textAlign="left";}
       ctx.save();ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=18;ctx.shadowOffsetY=8;
-      shape(ctx,m.x,y,m.width,m.height,b.radius,b.bg,b.border);ctx.restore();
+      shape(ctx,m.x,y,m.width,shownHeight,b.radius,b.bg,b.border);ctx.restore();
       label(ctx,m.name,m.x+m.padX,y+m.nameY+n.line/2,n,m.width-m.padX*2);
       ctx.font=body.font;ctx.fillStyle=body.color;ctx.textBaseline="middle";
-      for(let k=0;k<m.lines.length;k++)ctx.fillText(m.lines[k],m.x+m.padX,y+m.bodyY+(k+.5)*body.line);
+      let left=active?active.chars:m.glyphCount;
+      for(let k=0;k<m.glyphLines.length;k++){
+        if(active&&left<=0)break;
+        const line=m.glyphLines[k],part=line.slice(0,left).join("");
+        ctx.fillText(part,m.x+m.padX,y+m.bodyY+(k+.5)*body.line);
+        left-=line.length;
+      }
       ctx.textBaseline="alphabetic";
-      for(const im of m.images){
+      for(const im of m.images.slice(0,active?active.media:m.images.length)){
         const ix=m.x+m.padX,iy=y+im.dy,r=m.imgStyle.radius||12;
         if(im.asset){paintImage(ctx,im.asset,ix,iy,im.w,im.h,r);shape(ctx,ix,iy,im.w,im.h,r,"transparent",m.imgStyle.border);}
         else{shape(ctx,ix,iy,im.w,im.h,r,"#252525",m.imgStyle.border);label(ctx,im.label,ix+8,iy+im.h/2,{font:"11px "+FONT,color:"#ccc"},im.w-16);}
@@ -3304,17 +3314,31 @@ donateModal?.addEventListener("click", e => {
     ctx.textAlign="center";label(ctx,"➤",W-30,BOTTOM+25,{font:"bold 16px "+FONT,color:theme.send.color},36);ctx.textAlign="left";
   }
   function timeline(messages){
-    let t=0,scroll=0;const stages=[];
+    let t=LEAD;const stages=[],sounds=[];
     for(let i=0;i<messages.length;i++){
-      const m=messages[i],end=Math.max(scroll,m.y+m.height+10-VH);
-      const first=Math.max(scroll,Math.min(end,Math.max(0,m.y-10)));
-      const words=(m.text.match(/\S+/gu)||[]).length;
-      const read=Math.max(1.7,words/3.5,Array.from(m.text).length/18)+(m.images.length?m.images.length*1.4:0);
-      const move=first>scroll?.36:0,overflow=Math.max(0,end-first);
-      const duration=move+Math.max(read,overflow/70+1.2);
-      stages.push({i,start:t,end:t+duration,from:scroll,first,to:end,move,overflow});t+=duration;scroll=end;
+      const m=messages[i],count=m.glyphCount,typing=count?Math.max(.12,count/TYPE_CPS):0;
+      const mediaTimes=m.images.map((_,k)=>typing+(count?.20:0)+k*.65);
+      const lastMedia=mediaTimes.length?mediaTimes[mediaTimes.length-1]+.65:0;
+      const duration=Math.max(.85,typing+.32,lastMedia+.20);
+      const stage={i,start:t,end:t+duration,typing,mediaTimes};
+      stages.push(stage);
+      // Every short typing interval has its own scheduled pop, never a burst at playback start.
+      if(count){for(let at=0;at<typing;at+=KEY_INTERVAL)sounds.push({at:t+at,photo:false});}
+      else if(!mediaTimes.length)sounds.push({at:t,photo:false});
+      for(const at of mediaTimes)sounds.push({at:t+at,photo:true});
+      t+=duration;
     }
-    return {stages,total:t+1.2};
+    return {stages,sounds,total:t+TAIL};
+  }
+  function reveal(m,s,dt){
+    const chars=s.typing?Math.min(m.glyphCount,Math.max(1,Math.floor(dt*TYPE_CPS)+1)):m.glyphCount;
+    const media=s.mediaTimes.filter(at=>dt>=at).length;
+    let left=chars,lines=0;
+    for(const line of m.glyphLines){if(left<=0)break;lines++;left-=line.length;}
+    if(chars>=m.glyphCount)lines=m.glyphLines.length;
+    let height=m.bodyY+lines*m.bodyStyle.line+m.padY;
+    if(media)height=Math.max(height,m.images[media-1].dy+m.images[media-1].h+m.padY);
+    return {chars,media,height:Math.min(m.height,height)};
   }
   function makeRecorder(stream){
     const types=["video/mp4;codecs=avc1.420034,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
@@ -3326,16 +3350,134 @@ donateModal?.addEventListener("click", e => {
   }
   function audioSetup(j){
     try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-      const ac=new AC();j.audio=ac;j.audioDest=ac.createMediaStreamDestination();j.audioReady=ac.resume().catch(()=>{});
+      const ac=new AC();j.audio=ac;j.audioReady=ac.resume().catch(()=>{});
     }catch{}
   }
-  function ping(j){
-    try{const ac=j.audio;if(!ac||ac.state!=="running")return;
-      const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
-      o.type="sine";o.frequency.setValueAtTime(520,t);o.frequency.exponentialRampToValueAtTime(1450,t+.035);o.frequency.exponentialRampToValueAtTime(940,t+.095);
-      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.22,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.115);
-      o.connect(g);g.connect(j.audioDest);o.start(t);o.stop(t+.12);
-    }catch{}
+  function popSamples(rate,photo){
+    const length=Math.ceil(rate*(photo?.13:.07)),data=new Float32Array(length);
+    let phase=0;
+    for(let i=0;i<length;i++){
+      const t=i/rate,u=i/length,frequency=photo?520+850*Math.sin(Math.PI*u):780+650*Math.sin(Math.PI*u);
+      phase+=2*Math.PI*frequency/rate;
+      const envelope=Math.min(1,t/.006)*Math.pow(1-u,2.8);
+      data[i]=(Math.sin(phase)+.16*Math.sin(phase*2))*envelope*(photo?.32:.22);
+    }
+    return data;
+  }
+  function makeSoundtrack(ac,sounds,total){
+    const rate=16000,buffer=ac.createBuffer(1,Math.ceil((total+.15)*rate),rate);
+    const data=buffer.getChannelData(0),key=popSamples(rate,false),photo=popSamples(rate,true);
+    for(const ev of sounds){
+      const sample=ev.photo?photo:key,offset=Math.round(ev.at*rate);
+      for(let i=0;i<sample.length&&offset+i<data.length;i++)data[offset+i]=Math.max(-.9,Math.min(.9,data[offset+i]+sample[i]));
+    }
+    return buffer;
+  }
+  // MediaRecorder WebM often omits Duration; update EBML Info without touching encoded frames.
+  function ebmlVint(b,p,isId=false){
+    if(p>=b.length||!b[p])throw Error("Invalid EBML");
+    let n=1,mask=128;while(!(b[p]&mask)){mask>>=1;n++;}
+    if(n>8||p+n>b.length||(isId&&n>4))throw Error("Invalid EBML length");
+    let v=BigInt(isId?b[p]:b[p]&(mask-1));
+    for(let i=1;i<n;i++)v=(v<<8n)|BigInt(b[p+i]);
+    return {n,v,unknown:!isId&&v===((1n<<BigInt(7*n))-1n)};
+  }
+  function ebmlElement(b,p,limit){
+    const id=ebmlVint(b,p,true),size=ebmlVint(b,p+id.n),data=p+id.n+size.n;
+    const end=size.unknown?limit:data+Number(size.v);
+    if(end>limit||end<data)throw Error("Invalid EBML element");
+    return {id:Number(id.v),start:p,sizePos:p+id.n,size,data,end};
+  }
+  function ebmlSize(value,n){
+    let v=BigInt(value);if(v<0||v>=(1n<<BigInt(7*n))-1n)throw Error("EBML size overflow");
+    const a=new Uint8Array(n);for(let i=n-1;i>=0;i--){a[i]=Number(v&255n);v>>=8n;}
+    a[0]|=1<<(8-n);return a;
+  }
+  function uintRead(b,p,n){let v=0n;for(let i=0;i<n;i++)v=(v<<8n)|BigInt(b[p+i]);return v;}
+  function uintWrite(b,p,n,value){let v=BigInt(value);if(v<0||v>=(1n<<BigInt(8*n)))throw Error("Integer overflow");for(let i=n-1;i>=0;i--){b[p+i]=Number(v&255n);v>>=8n;}}
+  function fixWebmBytes(bytes,seconds){
+    const b=bytes.slice();let segment=null;
+    for(let p=0;p<b.length;){const el=ebmlElement(b,p,b.length);if(el.id===0x18538067){segment=el;break;}p=el.end;}
+    if(!segment)throw Error("WebM Segment missing");
+    let info=null,scale=1000000,duration=null;
+    for(let p=segment.data;p<segment.end;){const el=ebmlElement(b,p,segment.end);if(el.id===0x1549a966){info=el;break;}p=el.end;}
+    if(!info||info.size.unknown)throw Error("WebM Info missing");
+    for(let p=info.data;p<info.end;){const el=ebmlElement(b,p,info.end);
+      if(el.id===0x2ad7b1)scale=Number(uintRead(b,el.data,el.end-el.data));
+      if(el.id===0x4489)duration=el;p=el.end;
+    }
+    const ticks=seconds*1e9/scale;
+    if(duration&&[4,8].includes(duration.end-duration.data)){
+      const dv=new DataView(b.buffer);if(duration.end-duration.data===4)dv.setFloat32(duration.data,ticks);else dv.setFloat64(duration.data,ticks);
+      return b;
+    }
+    if(duration)throw Error("Unexpected WebM Duration");
+    const add=new Uint8Array(11);add.set([0x44,0x89,0x88]);new DataView(add.buffer).setFloat64(3,ticks);
+    // Reuse Void padding when possible, so existing seek offsets remain valid.
+    for(let p=info.data;p<info.end;){const el=ebmlElement(b,p,info.end),space=el.end-el.start;
+      if(el.id===0xec&&(space===11||space>=13)){
+        b.set(add,p);const rest=space-11;
+        if(rest){let n=1;while(BigInt(rest-1-n)>=(1n<<BigInt(7*n))-1n)n++;
+          b[p+11]=0xec;b.set(ebmlSize(rest-1-n,n),p+12);b.fill(0,p+12+n,el.end);}
+        return b;
+      }p=el.end;
+    }
+    const cut=info.end,shift=11,relative=cut-segment.data;
+    // If the recorder supplied seek indexes, adjust offsets that move after Info.
+    function adjust(parent,containers,targets){
+      for(let p=parent.data;p<parent.end;){const el=ebmlElement(b,p,parent.end);
+        if(targets.has(el.id)){const n=el.end-el.data,v=uintRead(b,el.data,n);if(v>=BigInt(relative))uintWrite(b,el.data,n,v+BigInt(shift));}
+        else if(containers.has(el.id))adjust(el,containers,targets);
+        p=el.end;
+      }
+    }
+    for(let p=segment.data;p<segment.end;){const el=ebmlElement(b,p,segment.end);
+      if(el.id===0x114d9b74)adjust(el,new Set([0x4dbb]),new Set([0x53ac]));
+      if(el.id===0x1c53bb6b)adjust(el,new Set([0xbb,0xb7]),new Set([0xf1]));
+      // Unknown-length clusters in browser streams consume the rest; no following index is expected.
+      p=el.end;
+    }
+    b.set(ebmlSize(Number(info.size.v)+shift,info.size.n),info.sizePos);
+    if(!segment.size.unknown)b.set(ebmlSize(Number(segment.size.v)+shift,segment.size.n),segment.sizePos);
+    const out=new Uint8Array(b.length+shift);out.set(b.subarray(0,cut));out.set(add,cut);out.set(b.subarray(cut),cut+shift);return out;
+  }
+  function fixMp4Bytes(bytes,seconds){
+    const b=bytes.slice(),v=new DataView(b.buffer);let movieScale=0,patched=0;
+    function boxes(start,end){
+      const out=[];for(let p=start;p+8<=end;){let size=v.getUint32(p),header=8;
+        const type=String.fromCharCode(...b.subarray(p+4,p+8));
+        if(size===1){if(p+16>end)break;size=Number(v.getBigUint64(p+8));header=16;}
+        if(!size)size=end-p;if(size<header||p+size>end)break;
+        out.push({type,data:p+header,end:p+size});p+=size;
+      }return out;
+    }
+    function putDuration(p,n,ticks){
+      if(p+n>b.length)return;
+      if(n===8){const old=v.getBigUint64(p);if(old===0n||old===0xffffffffffffffffn){v.setBigUint64(p,BigInt(ticks));patched++;}}
+      else{const old=v.getUint32(p);if((old===0||old===0xffffffff)&&ticks<0xffffffff){v.setUint32(p,ticks);patched++;}}
+    }
+    function timeHeader(el){
+      const version=b[el.data],scalePos=el.data+(version===1?20:12),n=version===1?8:4;
+      if(scalePos+4+n>el.end)return 0;const scale=v.getUint32(scalePos);if(scale)putDuration(scalePos+4,n,Math.round(seconds*scale));return scale;
+    }
+    const moov=boxes(0,b.length).find(x=>x.type==="moov");if(!moov)throw Error("MP4 movie header missing");
+    const children=boxes(moov.data,moov.end),mvhd=children.find(x=>x.type==="mvhd");
+    if(mvhd)movieScale=timeHeader(mvhd);
+    for(const track of children.filter(x=>x.type==="trak")){
+      const parts=boxes(track.data,track.end),tkhd=parts.find(x=>x.type==="tkhd"),mdia=parts.find(x=>x.type==="mdia");
+      if(tkhd&&movieScale){const version=b[tkhd.data],p=tkhd.data+(version===1?28:20),n=version===1?8:4;if(p+n<=tkhd.end)putDuration(p,n,Math.round(seconds*movieScale));}
+      if(mdia){const mdhd=boxes(mdia.data,mdia.end).find(x=>x.type==="mdhd");if(mdhd)timeHeader(mdhd);}
+    }
+    const mvex=children.find(x=>x.type==="mvex");
+    if(mvex&&movieScale){const mehd=boxes(mvex.data,mvex.end).find(x=>x.type==="mehd");if(mehd){const n=b[mehd.data]===1?8:4;if(mehd.data+4+n<=mehd.end)putDuration(mehd.data+4,n,Math.round(seconds*movieScale));}}
+    return b;
+  }
+  async function finalizeVideo(blob,seconds){
+    try{
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      const output=blob.type.toLowerCase().includes("mp4")?fixMp4Bytes(bytes,seconds):fixWebmBytes(bytes,seconds);
+      return {blob:new Blob([output],{type:blob.type}),metadataFixed:true};
+    }catch(err){console.warn("Shorts duration metadata could not be updated",err);return {blob,metadataFixed:false};}
   }
   async function render(j,rows,size){
     if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error("Video export is not supported in this browser. Try Chrome, Edge or a newer Safari.");
@@ -3343,11 +3485,16 @@ donateModal?.addEventListener("click", e => {
     const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas is unavailable.");
     ctx.scale(size/W,size/W);
     const {messages,missing}=await layout(ctx,rows,j);check(j);
-    const {stages,total:originalTotal}=timeline(messages),total=originalTotal/SPEED;
+    const {stages,sounds,total}=timeline(messages);
     draw(ctx,messages,-1,0,j.theme);
     const stream=canvas.captureStream(30);j.stream=stream;
     if(j.audioReady)await Promise.race([j.audioReady,new Promise(r=>setTimeout(r,500))]);
-    if(j.audio?.state==="running"&&j.audioDest)for(const track of j.audioDest.stream.getAudioTracks())stream.addTrack(track);
+    let soundBuffer=null;
+    if(j.audio?.state==="running"){
+      try{soundBuffer=makeSoundtrack(j.audio,sounds,total);j.audioDest=j.audio.createMediaStreamDestination();
+        for(const track of j.audioDest.stream.getAudioTracks())stream.addTrack(track);
+      }catch(err){console.warn("Shorts audio unavailable",err);soundBuffer=null;}
+    }
     check(j);const recorder=makeRecorder(stream);j.recorder=recorder;
     const chunks=[];let recorderError=null;
     const stopped=new Promise(resolve=>{
@@ -3355,21 +3502,28 @@ donateModal?.addEventListener("click", e => {
       recorder.onerror=e=>{recorderError=e.error||Error("Video encoding failed.");resolve();};
       recorder.onstop=()=>resolve();
     });
-    recorder.start(1000);const zero=performance.now();let last=-1;
-    const ease=x=>x*x*(3-2*x);
+    recorder.start(1000);const zero=performance.now();
+    let source=null,audioStarted=false,scroll=0,lastTime=zero;
+    if(soundBuffer){try{source=j.audio.createBufferSource();source.buffer=soundBuffer;source.connect(j.audioDest);source.start(j.audio.currentTime);audioStarted=true;}catch(err){console.warn("Shorts audio start failed",err);}}
+    const actualDuration=()=>Math.max(.01,(performance.now()-zero)/1000);
     try{
       await new Promise((resolve,reject)=>{
         function frame(now){
           try{
             check(j);if(recorderError)throw recorderError;
             if(recorder.state==="inactive")throw Error("Video recording stopped unexpectedly.");
-            const sec=(now-zero)/1000,playhead=sec*SPEED;let s=stages.find(v=>playhead<v.end)||stages[stages.length-1];
-            const dt=Math.max(0,playhead-s.start);
-            let scroll=s.first;
-            if(s.move&&dt<s.move)scroll=s.from+(s.first-s.from)*ease(dt/s.move);
-            else if(s.overflow){const span=Math.max(.2,s.end-s.start-s.move-1);scroll=s.first+(s.to-s.first)*Math.min(1,Math.max(0,(dt-s.move-.5)/span));}
-            if(s.i!==last){last=s.i;ping(j);}
-            draw(ctx,messages,s.i,scroll,j.theme);
+            const sec=Math.max(0,(now-zero)/1000);
+            if(sec<LEAD){draw(ctx,messages,-1,0,j.theme);}
+            else{
+              const s=stages.find(v=>sec<v.end)||stages[stages.length-1],m=messages[s.i],dt=Math.max(0,sec-s.start),state=reveal(m,s,dt);
+              const target=Math.max(0,m.y+Math.max(state.height,m.avatarSize)+j.theme.pad-VH);
+              const elapsed=Math.max(0,(now-lastTime)/1000);
+              scroll=target<scroll?target:Math.min(target,scroll+(target-scroll)*(1-Math.exp(-elapsed*20)));
+              // Very long bubbles and images may scroll while appearing, then settle at the bottom.
+              if(sec>=total)scroll=target;
+              draw(ctx,messages,s.i,scroll,j.theme,state);
+            }
+            lastTime=now;
             const pct=Math.min(100,Math.floor(sec/total*100));
             if(progress.value!==pct){progress.value=pct;status.textContent="Rendering "+pct+"% · "+Math.ceil(Math.max(0,total-sec))+" sec remaining";}
             if(sec>=total){resolve();return;}
@@ -3378,11 +3532,13 @@ donateModal?.addEventListener("click", e => {
         }
         requestAnimationFrame(frame);
       });
-    }finally{if(recorder.state!=="inactive")recorder.stop();await stopped;}
+    }finally{if(recorder.state!=="inactive")recorder.stop();try{source?.stop();}catch{}await stopped;}
     check(j);if(recorderError)throw recorderError;
     const mime=recorder.mimeType||chunks[0]?.type||"video/webm";
     const blob=new Blob(chunks,{type:mime});if(!blob.size)throw Error("The browser produced an empty video.");
-    return {blob,missing,total};
+    const duration=Math.max(total,Math.min(actualDuration(),total+.2));
+    const finalized=await finalizeVideo(blob,duration);
+    return {...finalized,missing,total:duration,audioStarted};
   }
   start.addEventListener("click",async()=>{
     if(job)return;
@@ -3391,12 +3547,12 @@ donateModal?.addEventListener("click", e => {
     start.disabled=true;resolution.disabled=true;cancel.textContent="Cancel rendering";progress.hidden=false;progress.value=0;
     status.textContent="Preparing "+rows.length+" messages…";audioSetup(j);
     try{
-      const {blob,missing,total}=await render(j,rows,Number(resolution.value)||1080);
+      const {blob,missing,total,metadataFixed,audioStarted}=await render(j,rows,Number(resolution.value)||1080);
       check(j);resultUrl=URL.createObjectURL(blob);
       const ext=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";
       download.href=resultUrl;download.download="roleplay-shorts-"+Date.now()+"."+ext;download.hidden=false;
       preview.src=resultUrl;preview.hidden=false;progress.value=100;start.hidden=true;
-      status.textContent="Video ready ("+ext.toUpperCase()+", "+Math.round(total)+" sec)."+(missing?"\n"+missing+" unavailable media item(s) shown as placeholders.":"");
+      status.textContent="Video ready ("+ext.toUpperCase()+", "+Math.round(total)+" sec)."+(missing?"\n"+missing+" unavailable media item(s) shown as placeholders.":"")+(metadataFixed?"":"\nThis browser may not display the video duration in all players.")+(audioStarted?"":"\nAudio was unavailable in this browser.");
     }catch(e){status.textContent=e.name==="AbortError"?"Rendering cancelled. Your chat is unchanged.":(e.message||"Video export failed.")+" Try 720p or a different browser.";}
     finally{
       j.stream?.getTracks().forEach(t=>t.stop());j.audioDest?.stream.getTracks().forEach(t=>t.stop());
