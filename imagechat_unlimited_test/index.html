@@ -3147,6 +3147,11 @@ donateModal?.addEventListener("click", e => {
       // Read the live DOM's line breaks without modifying it.
       const text=body?(body.innerText||txt).replace(/\u200b/g,"").trim():"";
       const imgs=Array.from(bubble.querySelectorAll(":scope > img"));
+      const imageLinks=imgs.map(img=>{
+        const row=img.nextElementSibling;
+        const link=row?.matches(".genVideoRow")?row.querySelector(".genVideoLink"):null;
+        return link?{text:link.textContent.trim(),style:look(link),gap:num(css(row)?.marginTop,8)}:null;
+      });
       if(!text&&!imgs.length&&!video)return [];
       const name=bubble.querySelector(".name")?.textContent?.trim()||(me?"You":"Assistant");
       const who=row.querySelector(".who"), avatar=who?.querySelector("img");
@@ -3156,7 +3161,7 @@ donateModal?.addEventListener("click", e => {
       const avatarSource=avatar?.currentSrc||avatar?.getAttribute("src")||"";
       const bstyle=look(bubble), nstyle=look(bubble.querySelector(".name")||bubble.firstElementChild), bodyStyle=look(body), wstyle=look(who);
       const rowStyle=css(row), imgStyle=look(imgs[0]);
-      return [{me,name,text,avatar,originalAvatar,avatarSource,avatarLabel:who?.textContent.trim()||(me?"You":"🙂"),imgs,video,bstyle,nstyle,bodyStyle,wstyle,imgStyle,avatarSize:num(css(who)?.height,30),gap:num(rowStyle?.columnGap,8),margin:num(rowStyle?.marginBottom,10)}];
+      return [{me,name,text,avatar,originalAvatar,avatarSource,avatarLabel:who?.textContent.trim()||(me?"You":"🙂"),imgs,imageLinks,video,bstyle,nstyle,bodyStyle,wstyle,imgStyle,avatarSize:num(css(who)?.height,30),gap:num(rowStyle?.columnGap,8),margin:num(rowStyle?.marginBottom,10)}];
     });
   }
   function verifiedImage(img){
@@ -3223,7 +3228,7 @@ donateModal?.addEventListener("click", e => {
       check(j);const m=rows[i];
       let avatar=null;
       if(!m.me){avatar=await load(m.originalAvatar||m.avatarSource||m.avatar);if(!avatar&&m.avatar)avatar=await imageAsset(m.avatar);if(!avatar&&(m.originalAvatar||m.avatarSource))missing++;}
-      const media=await Promise.all(m.imgs.map(async img=>({asset:await load(img),label:"Image unavailable"})));
+      const media=await Promise.all(m.imgs.map(async (img,k)=>({asset:await load(img),label:"Image unavailable",cta:m.imageLinks[k]})));
       if(m.video)media.push({asset:videoFrame(m.video),label:"Video frame unavailable"});
       check(j);
       const b=m.bstyle,n=m.nstyle,body=m.bodyStyle,aw=m.avatarSize,inner=W-theme.pad*2;
@@ -3240,7 +3245,16 @@ donateModal?.addEventListener("click", e => {
         const a=item.asset;let w=width-padX*2,h=38;
         if(a){const iw=a.naturalWidth||a.width,ih=a.naturalHeight||a.height;h=w*ih/iw;}
         else missing++;
-        height+=6;const dy=height;height+=h;return {...item,w,h,dy};
+        height+=6;const dy=height;height+=h;
+         let cta=null;
+         if(item.cta?.text){
+           ctx.font=item.cta.style.font;
+           const lines=wrap(ctx,item.cta.text,w);
+           height+=item.cta.gap;
+           cta={...item.cta,lines,dy:height};
+           height+=lines.length*item.cta.style.line;
+         }
+         return {...item,w,h,dy,cta,bottom:height};
       });
       height+=padY;
       const glyphLines=lines.map(graphemes),glyphCount=glyphLines.reduce((n,line)=>n+line.length,0);
@@ -3287,6 +3301,14 @@ donateModal?.addEventListener("click", e => {
         const ix=m.x+m.padX,iy=y+im.dy,r=m.imgStyle.radius||12;
         if(im.asset){paintImage(ctx,im.asset,ix,iy,im.w,im.h,r);shape(ctx,ix,iy,im.w,im.h,r,"transparent",m.imgStyle.border);}
         else{shape(ctx,ix,iy,im.w,im.h,r,"#252525",m.imgStyle.border);label(ctx,im.label,ix+8,iy+im.h/2,{font:"11px "+FONT,color:"#ccc"},im.w-16);}
+        if(im.cta){
+          const c=im.cta;
+          ctx.save();ctx.font=c.style.font;ctx.fillStyle=c.style.color;ctx.textBaseline="middle";
+          const blockWidth=Math.min(im.w,Math.max(0,...c.lines.map(line=>ctx.measureText(line).width)));
+          ctx.textAlign="left";
+          c.lines.forEach((line,k)=>ctx.fillText(line,ix+im.w-blockWidth,y+c.dy+(k+.5)*c.style.line));
+          ctx.restore();
+        }
       }
     }
     ctx.restore();
@@ -3337,7 +3359,7 @@ donateModal?.addEventListener("click", e => {
     for(const line of m.glyphLines){if(left<=0)break;lines++;left-=line.length;}
     if(chars>=m.glyphCount)lines=m.glyphLines.length;
     let height=m.bodyY+lines*m.bodyStyle.line+m.padY;
-    if(media)height=Math.max(height,m.images[media-1].dy+m.images[media-1].h+m.padY);
+    if(media)height=Math.max(height,m.images[media-1].bottom+m.padY);
     return {chars,media,height:Math.min(m.height,height)};
   }
   function makeRecorder(stream){
