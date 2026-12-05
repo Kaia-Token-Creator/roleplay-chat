@@ -1715,6 +1715,7 @@ Deleting browser data will erase your character, chat history, and access permis
     </div>
 
     <div class="modalBody" style="padding:19px 18px 18px;">
+      <div id="mySecretPassPromoContent">
       <div style="text-align:center; font-size:23px; font-weight:900; line-height:1.2; margin-bottom:7px;">
         Share it. Get paid. One link.
       </div>
@@ -1745,6 +1746,30 @@ Deleting browser data will erase your character, chat history, and access permis
          style="margin-top:17px; display:flex; align-items:center; justify-content:center; background:#ffcc00; border:1px solid #e5b800; color:#000; font-weight:900; text-decoration:none;">
         Explore MySecretPass.link ↗
       </a>
+      </div>
+      <div id="youtubeDemoPromo" hidden>
+        <div style="text-align:center; font-size:23px; font-weight:900; line-height:1.2; margin-bottom:7px;">
+          Watch Image &amp; Video Chat Demos
+        </div>
+        <p style="text-align:center; color:rgba(255,255,255,.7); font-size:12px; line-height:1.5; margin:0 0 16px;">
+          Explore demo videos of Image &amp; Video Chat on our official YouTube channel.
+        </p>
+        <div style="display:grid; gap:9px;">
+          <div style="padding:12px 13px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.16); border-radius:12px;">
+            <div style="color:#ffcc00; font-size:13px; font-weight:900; margin-bottom:4px;">IMAGE CHAT</div>
+            <div style="color:rgba(255,255,255,.84); font-size:12px; line-height:1.55;">See how images appear alongside character conversations.</div>
+          </div>
+          <div style="padding:12px 13px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.16); border-radius:12px;">
+            <div style="color:#ffcc00; font-size:13px; font-weight:900; margin-bottom:4px;">VIDEO CHAT</div>
+            <div style="color:rgba(255,255,255,.84); font-size:12px; line-height:1.55;">Watch examples of images brought to life as videos.</div>
+          </div>
+        </div>
+        <a href="https://www.youtube.com/@Roleplay-Chat_comOfficial"
+           target="_blank" rel="noopener noreferrer" id="youtubeDemoPromoGo" class="btn"
+           style="margin-top:17px; display:flex; align-items:center; justify-content:center; background:#ffcc00; border:1px solid #e5b800; color:#000; font-weight:900; text-decoration:none;">
+          Watch on YouTube ↗
+        </a>
+      </div>
       <button class="btn" id="mySecretPassPromoLater" type="button"
          style="margin-top:9px; background:rgba(255,255,255,.05); color:#fff; font-size:11px;">
         Maybe later
@@ -2486,6 +2511,18 @@ function openMySecretPassPromo(){
 
   const modal = document.getElementById("mySecretPassPromoModal");
   if (!modal) return;
+
+  // Pick independently on every scheduled display; do not change an already open promo.
+  if (modal.classList.contains("active")) return;
+  const original = document.getElementById("mySecretPassPromoContent");
+  const youtube = document.getElementById("youtubeDemoPromo");
+  const title = document.getElementById("mySecretPassPromoTitle");
+  const showYoutube = Boolean(original && youtube && title && Math.random() < 0.5);
+  if (original) original.hidden = showYoutube;
+  if (youtube) youtube.hidden = !showYoutube;
+  if (title) title.textContent = showYoutube
+    ? "ROLEPLAY-CHAT.COM · OFFICIAL YOUTUBE"
+    : "MYSECRETPASS.LINK · 3 WAYS TO EARN";
 
   modal.classList.add("active");
   document.body.classList.add("modalOpen");
