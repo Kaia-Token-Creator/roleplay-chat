@@ -3073,7 +3073,7 @@ donateModal?.addEventListener("click", e => {
       <button class="videoPayX" id="shortsClose" type="button" aria-label="Close">✕</button>
     </div>
     <div class="videoPayBody">
-      <p>Turn your current chat into a vertical 9:16 video. Messages appear one by one and scroll up automatically, with character names, profile pictures and available chat images.</p>
+      <p>Turn your current chat into a vertical 9:16 video. Messages appear one by one at 2× speed with a pop sound, using the chat room design, original character profile pictures and available chat images.</p>
       <p>Your conversation stays on this device. No messages are changed or uploaded. Existing videos appear as still frames when available. Only messages currently shown can be included.</p>
       <p>Keep this tab visible until rendering finishes. Long chats may take several minutes. Review the video before sharing it publicly.</p>
       <label>Resolution: <select id="shortsResolution" class="xBtn"><option value="1080">1080 × 1920</option><option value="720">720 × 1280 (lighter)</option></select></label>
@@ -3099,7 +3099,7 @@ donateModal?.addEventListener("click", e => {
     resolution=$("shortsResolution");
   if (!trigger || !modal) return;
   let job=null, resultUrl=null;
-  const W=360,H=640,TOP=53,BOTTOM=610,VH=BOTTOM-TOP;
+  const W=360,H=640,TOP=99,BOTTOM=590,VH=BOTTOM-TOP,SPEED=2;
   const FONT='Inter, Arial, sans-serif';
   const abortError=()=>new DOMException("Rendering cancelled","AbortError");
   function check(j){if(j.cancelled)throw abortError();}
@@ -3125,6 +3125,14 @@ donateModal?.addEventListener("click", e => {
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modal.classList.contains("active"))hide();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden&&job){job.cancelled=true;status.textContent="Rendering interrupted. Please keep this tab visible.";}});
   window.addEventListener("pagehide",()=>{if(job){job.cancelled=true;job.stream?.getTracks().forEach(t=>t.stop());}if(resultUrl)URL.revokeObjectURL(resultUrl);});
+  const css=(el)=>el?getComputedStyle(el):null;
+  const num=(v,f)=>Number.isFinite(parseFloat(v))?parseFloat(v):f;
+  function fontOf(c,f=12){return (c?.fontStyle||"normal")+" "+(c?.fontWeight||"400")+" "+num(c?.fontSize,f)+"px "+(c?.fontFamily||FONT);}
+  function look(el){const c=css(el);return {bg:c?.backgroundColor||"transparent",border:c?.borderColor||"rgba(255,255,255,.14)",radius:num(c?.borderTopLeftRadius,12),color:c?.color||"#fff",font:fontOf(c),size:num(c?.fontSize,12),line:num(c?.lineHeight,num(c?.fontSize,12)*1.25),px:num(c?.paddingLeft,9),py:num(c?.paddingTop,7)};}
+  function themeSnapshot(){
+    const root=$("chatBox"), logo=document.querySelector(".logo"), title=$("imgChatTitle"), ctrl=$("chatInput");
+    return {bg:css(document.body)?.backgroundColor||"#000",pad:num(css(root)?.paddingLeft,14),logo:look(logo),logoText:logo?.querySelector(".logoRole")?.textContent||"Roleplay-chat",logoDot:logo?.querySelector(".logoDot")?.textContent||".com",logoColor:css(logo?.querySelector(".logoRole"))?.color||"#ffcc00",title:title?.textContent||"Image chat",titleStyle:look(title),top:look(document.querySelector(".imgChatTop")),input:look(ctrl),placeholder:ctrl?.placeholder||"Type a message...",send:look($("sendBtn")),buttons:["imgResetBtn","liveVideoBtn","donateBtn","makeShortsBtn"].map(id=>{const b=$(id);return {text:b?.textContent.trim()||"",...look(b)};})};
+  }
   function snapshot(){
     const root=$("chatBox");if(!root)return [];
     return Array.from(root.querySelectorAll(":scope > .chatMsg")).flatMap(row=>{
@@ -3139,8 +3147,14 @@ donateModal?.addEventListener("click", e => {
       const imgs=Array.from(bubble.querySelectorAll(":scope > img"));
       if(!text&&!imgs.length&&!video)return [];
       const name=bubble.querySelector(".name")?.textContent?.trim()||(me?"You":"Assistant");
-      const avatar=row.querySelector(".who img");
-      return [{me,name,text,color:body?getComputedStyle(body).color:"#fff",avatar,imgs,video}];
+      const who=row.querySelector(".who"), avatar=who?.querySelector("img");
+      // The original character avatar is stored in session; use it even if the DOM image is not ready.
+      let originalAvatar="";
+      if(!me){try{originalAvatar=typeof session!=="undefined"&&session?.avatarDataUrl||"";}catch{}}
+      const avatarSource=avatar?.currentSrc||avatar?.getAttribute("src")||"";
+      const bstyle=look(bubble), nstyle=look(bubble.querySelector(".name")||bubble.firstElementChild), bodyStyle=look(body), wstyle=look(who);
+      const rowStyle=css(row), imgStyle=look(imgs[0]);
+      return [{me,name,text,avatar,originalAvatar,avatarSource,avatarLabel:who?.textContent.trim()||(me?"You":"🙂"),imgs,video,bstyle,nstyle,bodyStyle,wstyle,imgStyle,avatarSize:num(css(who)?.height,30),gap:num(rowStyle?.columnGap,8),margin:num(rowStyle?.marginBottom,10)}];
     });
   }
   function verifiedImage(img){
@@ -3152,7 +3166,7 @@ donateModal?.addEventListener("click", e => {
   async function imageAsset(img){
     if(!img)return null;
     const direct=verifiedImage(img);if(direct)return direct;
-    const src=img.currentSrc||img.src;if(!src)return null;
+    const src=typeof img==="string"?img:(img.currentSrc||img.src);if(!src)return null;
     return new Promise(resolve=>{
       const next=new Image();let done=false;
       const finish=v=>{if(done)return;done=true;clearTimeout(timer);next.onload=next.onerror=null;resolve(v);};
@@ -3200,62 +3214,94 @@ donateModal?.addEventListener("click", e => {
     ctx.save();round(ctx,x,y,w,h,r);ctx.clip();ctx.drawImage(img,x,y,w,h);ctx.restore();
   }
   async function layout(ctx,rows,j){
-    const assets=new Map();let y=12,missing=0;
-    function load(img){if(!img)return Promise.resolve(null);const key=img.currentSrc||img.src||img;if(!assets.has(key))assets.set(key,imageAsset(img));return assets.get(key);}
+    const assets=new Map(),theme=j.theme;let y=theme.pad,missing=0;
+    function load(img){if(!img)return Promise.resolve(null);const key=typeof img==="string"?img:(img.currentSrc||img.src||img);if(!assets.has(key))assets.set(key,imageAsset(img));return assets.get(key);}
     const result=[];
     for(let i=0;i<rows.length;i++){
       check(j);const m=rows[i];
-      const avatar=await load(m.avatar);
+      let avatar=null;
+      if(!m.me){avatar=await load(m.originalAvatar||m.avatarSource||m.avatar);if(!avatar&&m.avatar)avatar=await imageAsset(m.avatar);if(!avatar&&(m.originalAvatar||m.avatarSource))missing++;}
       const media=await Promise.all(m.imgs.map(async img=>({asset:await load(img),label:"Image unavailable"})));
       if(m.video)media.push({asset:videoFrame(m.video),label:"Video frame unavailable"});
-      check(j);ctx.font="13px "+FONT;
-      const lines=m.text?wrap(ctx,m.text,222):[];
-      let width=84;
-      for(const s of lines)width=Math.max(width,ctx.measureText(s).width+20);
-      ctx.font="bold 13px "+FONT;width=Math.max(width,ctx.measureText(m.name).width+20);
-      if(media.length)width=242;width=Math.min(242,Math.ceil(width));
-      let height=12+17+(lines.length?lines.length*18:0)+8;
+      check(j);
+      const b=m.bstyle,n=m.nstyle,body=m.bodyStyle,aw=m.avatarSize,inner=W-theme.pad*2;
+      const maxWidth=Math.min(inner*.78,inner-aw-m.gap),padX=b.px+1,padY=b.py+1,maxText=maxWidth-padX*2;
+      ctx.font=body.font;
+      const lines=m.text?wrap(ctx,m.text,maxText):[];
+      let width=40;
+      for(const s of lines)width=Math.max(width,ctx.measureText(s).width+padX*2);
+      ctx.font=n.font;width=Math.max(width,ctx.measureText(m.name).width+padX*2);
+      if(media.length)width=maxWidth;width=Math.min(maxWidth,Math.ceil(width));
+      const nameY=padY,bodyY=nameY+n.line+3;
+      let height=bodyY+lines.length*body.line;
       const images=media.map(item=>{
-        const a=item.asset;let w=width-20,h=38;
-        if(a){const aw=a.naturalWidth||a.width,ah=a.naturalHeight||a.height;
-          h=Math.min(400,w*ah/aw);w=Math.min(w,h*aw/ah);}
+        const a=item.asset;let w=width-padX*2,h=38;
+        if(a){const iw=a.naturalWidth||a.width,ih=a.naturalHeight||a.height;h=w*ih/iw;}
         else missing++;
-        const dy=height;height+=h+8;return {...item,w,h,dy};
+        height+=6;const dy=height;height+=h;return {...item,w,h,dy};
       });
-      result.push({...m,avatar,lines,images,width,height,y,x:m.me?W-44-width:44});
-      y+=height+12;
+      height+=padY;
+      result.push({...m,avatar,lines,images,width,height,y,x:m.me?W-theme.pad-aw-m.gap-width:theme.pad+aw+m.gap,padX,nameY,bodyY});
+      y+=Math.max(height,aw)+m.margin;
       status.textContent="Preparing chat "+(i+1)+"/"+rows.length+"…";
     }
     return {messages:result,missing};
   }
-  function draw(ctx,messages,visible,scroll){
-    ctx.fillStyle="#101010";ctx.fillRect(0,0,W,H);
+  function shape(ctx,x,y,w,h,r,bg,border){
+    round(ctx,x,y,w,h,r);if(bg&&bg!=="transparent"){ctx.fillStyle=bg;ctx.fill();}
+    if(border){ctx.strokeStyle=border;ctx.lineWidth=1;ctx.stroke();}
+  }
+  function label(ctx,text,x,y,style,max){
+    ctx.font=style.font;ctx.fillStyle=style.color;ctx.textBaseline="middle";ctx.fillText(fitText(ctx,text,max),x,y);ctx.textBaseline="alphabetic";
+  }
+  function draw(ctx,messages,visible,scroll,theme){
+    ctx.fillStyle=theme.bg;ctx.fillRect(0,0,W,H);
     ctx.save();ctx.beginPath();ctx.rect(0,TOP,W,VH);ctx.clip();
     for(let i=0;i<=visible&&i<messages.length;i++){
-      const m=messages[i],y=TOP+m.y-scroll;
-      if(y+m.height<TOP||y>BOTTOM)continue;
-      const ax=m.me?W-38:10;
-      round(ctx,ax,y,28,28,9);ctx.fillStyle="#262626";ctx.fill();
+      const m=messages[i],y=TOP+m.y-scroll,b=m.bstyle,n=m.nstyle,body=m.bodyStyle,aw=m.avatarSize;
+      if(y+Math.max(m.height,aw)<TOP||y>BOTTOM)continue;
+      const ax=m.me?W-theme.pad-aw:theme.pad;
+      shape(ctx,ax,y,aw,aw,m.wstyle.radius,m.wstyle.bg,m.wstyle.border);
       if(m.avatar&&!m.me){
         const a=m.avatar,sz=Math.min(a.naturalWidth,a.naturalHeight);
-        ctx.save();round(ctx,ax,y,28,28,9);ctx.clip();
-        ctx.drawImage(a,(a.naturalWidth-sz)/2,(a.naturalHeight-sz)/2,sz,sz,ax,y,28,28);ctx.restore();
-      }else{ctx.fillStyle="#ddd";ctx.font="bold 8px "+FONT;ctx.textAlign="center";ctx.fillText(m.me?"You":"AI",ax+14,y+17);ctx.textAlign="left";}
-      round(ctx,m.x,y,m.width,m.height,13);ctx.fillStyle=m.me?"#292929":"#242424";ctx.fill();ctx.strokeStyle="#555";ctx.lineWidth=.7;ctx.stroke();
-      ctx.font="bold 13px "+FONT;ctx.fillStyle=m.me?"#fff":"#ffcc00";
-      ctx.fillText(fitText(ctx,m.name,m.width-20),m.x+10,y+18);
-      ctx.font="13px "+FONT;ctx.fillStyle=m.me?"#fff":m.color||"#fff";
-      for(let k=0;k<m.lines.length;k++)ctx.fillText(m.lines[k],m.x+10,y+35+k*18);
+        ctx.save();round(ctx,ax+1,y+1,aw-2,aw-2,Math.max(0,m.wstyle.radius-1));ctx.clip();
+        ctx.drawImage(a,(a.naturalWidth-sz)/2,(a.naturalHeight-sz)/2,sz,sz,ax+1,y+1,aw-2,aw-2);ctx.restore();
+      }else{ctx.textAlign="center";label(ctx,m.avatarLabel,ax+aw/2,y+aw/2,m.wstyle,aw-2);ctx.textAlign="left";}
+      ctx.save();ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=18;ctx.shadowOffsetY=8;
+      shape(ctx,m.x,y,m.width,m.height,b.radius,b.bg,b.border);ctx.restore();
+      label(ctx,m.name,m.x+m.padX,y+m.nameY+n.line/2,n,m.width-m.padX*2);
+      ctx.font=body.font;ctx.fillStyle=body.color;ctx.textBaseline="middle";
+      for(let k=0;k<m.lines.length;k++)ctx.fillText(m.lines[k],m.x+m.padX,y+m.bodyY+(k+.5)*body.line);
+      ctx.textBaseline="alphabetic";
       for(const im of m.images){
-        const ix=m.x+10,iy=y+im.dy;
-        if(im.asset)paintImage(ctx,im.asset,ix,iy,im.w,im.h,9);
-        else{round(ctx,ix,iy,im.w,im.h,8);ctx.fillStyle="#393939";ctx.fill();ctx.fillStyle="#ccc";ctx.font="11px "+FONT;ctx.fillText(im.label,ix+8,iy+23);}
+        const ix=m.x+m.padX,iy=y+im.dy,r=m.imgStyle.radius||12;
+        if(im.asset){paintImage(ctx,im.asset,ix,iy,im.w,im.h,r);shape(ctx,ix,iy,im.w,im.h,r,"transparent",m.imgStyle.border);}
+        else{shape(ctx,ix,iy,im.w,im.h,r,"#252525",m.imgStyle.border);label(ctx,im.label,ix+8,iy+im.h/2,{font:"11px "+FONT,color:"#ccc"},im.w-16);}
       }
     }
     ctx.restore();
-    ctx.fillStyle="#080808";ctx.fillRect(0,0,W,TOP);ctx.fillRect(0,BOTTOM,W,H-BOTTOM);
-    ctx.textAlign="center";ctx.fillStyle="#ffcc00";ctx.font="bold 18px "+FONT;ctx.fillText("Roleplay-chat",W/2,32);
-    ctx.fillStyle="#aaa";ctx.font="11px "+FONT;ctx.fillText("roleplay-chat.com",W/2,629);ctx.textAlign="left";
+    // Recreate the site's real logo, character title, toolbar and composer at portrait size.
+    const logo=theme.logo,top=theme.top;
+    const lf={...logo,font:"700 20px "+FONT,color:theme.logoColor};
+    ctx.font=lf.font;const mainW=ctx.measureText(theme.logoText).width;
+    ctx.font="700 10px "+FONT;const dotW=ctx.measureText(theme.logoDot).width;
+    shape(ctx,14,7,mainW+dotW+17,29,15,logo.bg,logo.border);
+    label(ctx,theme.logoText,22,21,lf,mainW+2);
+    label(ctx,theme.logoDot,22+mainW,24,{font:"700 10px "+FONT,color:"#fff"},dotW+2);
+    ctx.fillStyle=top.border;ctx.fillRect(0,42,W,1);
+    ctx.fillStyle=top.bg;ctx.fillRect(0,43,W,TOP-43);
+    label(ctx,theme.title,14,54,theme.titleStyle,W-28);
+    const buttons=theme.buttons.map(b=>{ctx.font=b.font;return {...b,w:ctx.measureText(b.text).width+2*b.px+2};});
+    const gap=4,available=W-28-gap*(buttons.length-1),sum=buttons.reduce((v,b)=>v+b.w,0),factor=Math.min(1,available/sum);
+    let x=14;for(const b of buttons){const w=b.w*factor;shape(ctx,x,66,w,27,b.radius,b.bg,b.border);
+      ctx.textAlign="center";label(ctx,b.text,x+w/2,79.5,b,w-4);ctx.textAlign="left";x+=w+gap;}
+    ctx.fillStyle=top.border;ctx.fillRect(0,TOP-1,W,1);
+    ctx.fillStyle=theme.bg;ctx.fillRect(0,BOTTOM,W,H-BOTTOM);
+    ctx.fillStyle=theme.input.border;ctx.fillRect(0,BOTTOM,W,1);
+    shape(ctx,10,BOTTOM+5,W-70,40,theme.input.radius,theme.input.bg,theme.input.border);
+    label(ctx,theme.placeholder,20,BOTTOM+25,{...theme.input,color:"#888"},W-90);
+    shape(ctx,W-50,BOTTOM+5,40,40,theme.send.radius,theme.send.bg,null);
+    ctx.textAlign="center";label(ctx,"➤",W-30,BOTTOM+25,{font:"bold 16px "+FONT,color:theme.send.color},36);ctx.textAlign="left";
   }
   function timeline(messages){
     let t=0,scroll=0;const stages=[];
@@ -3286,9 +3332,9 @@ donateModal?.addEventListener("click", e => {
   function ping(j){
     try{const ac=j.audio;if(!ac||ac.state!=="running")return;
       const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
-      o.type="sine";o.frequency.setValueAtTime(640,t);o.frequency.exponentialRampToValueAtTime(920,t+.07);
-      g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);
-      o.connect(g);g.connect(j.audioDest);o.start(t);o.stop(t+.13);
+      o.type="sine";o.frequency.setValueAtTime(520,t);o.frequency.exponentialRampToValueAtTime(1450,t+.035);o.frequency.exponentialRampToValueAtTime(940,t+.095);
+      g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.22,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+.115);
+      o.connect(g);g.connect(j.audioDest);o.start(t);o.stop(t+.12);
     }catch{}
   }
   async function render(j,rows,size){
@@ -3297,8 +3343,8 @@ donateModal?.addEventListener("click", e => {
     const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas is unavailable.");
     ctx.scale(size/W,size/W);
     const {messages,missing}=await layout(ctx,rows,j);check(j);
-    const {stages,total}=timeline(messages);
-    draw(ctx,messages,0,0);
+    const {stages,total:originalTotal}=timeline(messages),total=originalTotal/SPEED;
+    draw(ctx,messages,-1,0,j.theme);
     const stream=canvas.captureStream(30);j.stream=stream;
     if(j.audioReady)await Promise.race([j.audioReady,new Promise(r=>setTimeout(r,500))]);
     if(j.audio?.state==="running"&&j.audioDest)for(const track of j.audioDest.stream.getAudioTracks())stream.addTrack(track);
@@ -3317,13 +3363,13 @@ donateModal?.addEventListener("click", e => {
           try{
             check(j);if(recorderError)throw recorderError;
             if(recorder.state==="inactive")throw Error("Video recording stopped unexpectedly.");
-            const sec=(now-zero)/1000;let s=stages.find(v=>sec<v.end)||stages[stages.length-1];
-            const dt=Math.max(0,sec-s.start);
+            const sec=(now-zero)/1000,playhead=sec*SPEED;let s=stages.find(v=>playhead<v.end)||stages[stages.length-1];
+            const dt=Math.max(0,playhead-s.start);
             let scroll=s.first;
             if(s.move&&dt<s.move)scroll=s.from+(s.first-s.from)*ease(dt/s.move);
             else if(s.overflow){const span=Math.max(.2,s.end-s.start-s.move-1);scroll=s.first+(s.to-s.first)*Math.min(1,Math.max(0,(dt-s.move-.5)/span));}
             if(s.i!==last){last=s.i;ping(j);}
-            draw(ctx,messages,s.i,scroll);
+            draw(ctx,messages,s.i,scroll,j.theme);
             const pct=Math.min(100,Math.floor(sec/total*100));
             if(progress.value!==pct){progress.value=pct;status.textContent="Rendering "+pct+"% · "+Math.ceil(Math.max(0,total-sec))+" sec remaining";}
             if(sec>=total){resolve();return;}
@@ -3341,7 +3387,7 @@ donateModal?.addEventListener("click", e => {
   start.addEventListener("click",async()=>{
     if(job)return;
     const rows=snapshot();if(!rows.length){status.textContent="There are no messages to export yet.";return;}
-    releaseResult();const j={cancelled:false};job=j;
+    releaseResult();const j={cancelled:false,theme:themeSnapshot()};job=j;
     start.disabled=true;resolution.disabled=true;cancel.textContent="Cancel rendering";progress.hidden=false;progress.value=0;
     status.textContent="Preparing "+rows.length+" messages…";audioSetup(j);
     try{
