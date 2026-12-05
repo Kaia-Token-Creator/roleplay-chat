@@ -3047,14 +3047,17 @@ donateModal?.addEventListener("click", e => {
 
 <!-- MAKE_SHORTS_EXPORT_START -->
 <style>
-.imgChatTop .shortsToolbar{display:flex;align-items:stretch;flex-wrap:nowrap;gap:8px;max-width:100%;min-width:0;}
-.imgChatTop .shortsToolbar .xBtn{box-sizing:border-box;white-space:nowrap;flex:0 1 auto;min-width:0;}
+.imgChatTop .shortsToolbar{display:flex;align-items:stretch;flex-wrap:nowrap;gap:8px;max-width:100%;min-width:0;overflow-x:auto;}
+.imgChatTop .shortsToolbar .xBtn{box-sizing:border-box;white-space:nowrap;flex:0 0 auto;}
 .imgChatTop .shortsToolbar #imgResetBtn{align-self:stretch;}
-#makeShortsBtn{font-size:10px;font-weight:800;color:#ffcc00;padding-inline:8px;}
+#makeShortsBtn{font-size:9px;font-weight:800;color:#ffcc00;padding-inline:6px;}
 @media(max-width:480px){
-  .imgChatTop .shortsToolbar{gap:4px;width:100%;}
-  .imgChatTop .shortsToolbar .xBtn{font-size:clamp(8px,2.55vw,11px);padding:8px 5px;}
-  .imgChatTop .shortsToolbar #makeShortsBtn{font-size:clamp(8px,2.2vw,10px);padding-inline:4px;}
+  .imgChatTop .shortsToolbar{gap:4px;}
+  .imgChatTop .shortsToolbar #makeShortsBtn{font-size:8px;padding-inline:3px;}
+}
+@media(max-width:360px){
+  .imgChatTop .shortsToolbar{gap:2px;}
+  .imgChatTop .shortsToolbar #makeShortsBtn{padding-inline:2px;}
 }
 #makeShortsModal .shortsActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;}
 #makeShortsModal .shortsPrimary{background:#ffcc00;color:#111;font-weight:800;}
