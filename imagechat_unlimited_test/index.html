@@ -836,7 +836,7 @@
 <div class="imgChatTop">
   <div class="imgChatTitle" id="imgChatTitle">Image chat</div>
 
-  <div style="display:flex; gap:8px;">
+  <div class="shortsToolbar">
     <button class="xBtn" id="imgResetBtn" type="button">New character</button>
     <button class="xBtn liveVideoBtn" id="liveVideoBtn" type="button">
     Live Video
@@ -847,6 +847,7 @@
             style="background:#ff2f92; border:1px solid #ff2f92; color:#fff; font-weight:800;">
       Donate
     </button>
+    <button class="xBtn" id="makeShortsBtn" type="button">Make shorts</button>
   </div>
 </div>
 
@@ -3043,5 +3044,319 @@ donateModal?.addEventListener("click", e => {
   
 </script>
 
+<!-- MAKE_SHORTS_EXPORT_START -->
+<style>
+.imgChatTop .shortsToolbar{display:flex;align-items:stretch;flex-wrap:nowrap;gap:8px;max-width:100%;min-width:0;}
+.imgChatTop .shortsToolbar .xBtn{box-sizing:border-box;white-space:nowrap;flex:0 1 auto;min-width:0;}
+.imgChatTop .shortsToolbar #imgResetBtn{align-self:stretch;}
+#makeShortsBtn{font-size:10px;font-weight:800;color:#ffcc00;padding-inline:8px;}
+@media(max-width:480px){
+  .imgChatTop .shortsToolbar{gap:4px;width:100%;}
+  .imgChatTop .shortsToolbar .xBtn{font-size:clamp(8px,2.55vw,11px);padding:8px 5px;}
+  .imgChatTop .shortsToolbar #makeShortsBtn{font-size:clamp(8px,2.2vw,10px);padding-inline:4px;}
+}
+#makeShortsModal .shortsActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;}
+#makeShortsModal .shortsPrimary{background:#ffcc00;color:#111;font-weight:800;}
+#makeShortsModal [hidden]{display:none!important;}
+#makeShortsModal progress{width:100%;accent-color:#ffcc00;margin-top:10px;}
+#makeShortsModal #shortsPreview{display:block;max-width:100%;max-height:40dvh;margin:12px auto 0;border-radius:10px;background:#111;}
+#makeShortsModal #shortsStatus{white-space:pre-line;overflow-wrap:anywhere;}
+#makeShortsModal #shortsDownload{text-decoration:none;}
+</style>
+<div class="videoPayModal" id="makeShortsModal" aria-hidden="true">
+  <div class="videoPayCard" role="dialog" aria-modal="true" aria-labelledby="makeShortsTitle">
+    <div class="videoPayTop">
+      <div class="videoPayTitle" id="makeShortsTitle">Make shorts</div>
+      <button class="videoPayX" id="shortsClose" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="videoPayBody">
+      <p>Turn your current chat into a vertical 9:16 video. Messages appear one by one and scroll up automatically, with character names, profile pictures and available chat images.</p>
+      <p>Your conversation stays on this device. No messages are changed or uploaded. Existing videos appear as still frames when available. Only messages currently shown can be included.</p>
+      <p>Keep this tab visible until rendering finishes. Long chats may take several minutes. Review the video before sharing it publicly.</p>
+      <label>Resolution: <select id="shortsResolution" class="xBtn"><option value="1080">1080 × 1920</option><option value="720">720 × 1280 (lighter)</option></select></label>
+      <progress id="shortsProgress" max="100" value="0" hidden></progress>
+      <p id="shortsStatus" role="status" aria-live="polite"></p>
+      <video id="shortsPreview" controls playsinline preload="metadata" hidden></video>
+      <div class="shortsActions">
+        <button class="xBtn shortsPrimary" id="shortsStart" type="button">OK, make shorts</button>
+        <button class="xBtn" id="shortsCancel" type="button">Cancel</button>
+        <a class="xBtn shortsPrimary" id="shortsDownload" hidden>Download video</a>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+  // Export-only module: read the displayed chat; never write history, session or backups.
+  const $ = id => document.getElementById(id);
+  const trigger=$("makeShortsBtn"), modal=$("makeShortsModal"), start=$("shortsStart"),
+    cancel=$("shortsCancel"), close=$("shortsClose"), status=$("shortsStatus"),
+    progress=$("shortsProgress"), download=$("shortsDownload"), preview=$("shortsPreview"),
+    resolution=$("shortsResolution");
+  if (!trigger || !modal) return;
+  let job=null, resultUrl=null;
+  const W=360,H=640,TOP=53,BOTTOM=610,VH=BOTTOM-TOP;
+  const FONT='Inter, Arial, sans-serif';
+  const abortError=()=>new DOMException("Rendering cancelled","AbortError");
+  function check(j){if(j.cancelled)throw abortError();}
+  function releaseResult(){
+    preview.pause();preview.removeAttribute("src");preview.load();preview.hidden=true;
+    download.removeAttribute("href");download.hidden=true;
+    if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl=null;}
+  }
+  function show(){
+    if(job)return;
+    releaseResult();status.textContent="";progress.hidden=true;progress.value=0;
+    start.hidden=false;start.disabled=false;cancel.textContent="Cancel";resolution.disabled=false;
+    modal.classList.add("active");modal.setAttribute("aria-hidden","false");start.focus();
+  }
+  function hide(){
+    if(job){job.cancelled=true;status.textContent="Cancelling…";return;}
+    modal.classList.remove("active");modal.setAttribute("aria-hidden","true");
+    releaseResult();trigger.focus();
+  }
+  trigger.addEventListener("click",show);
+  close.addEventListener("click",hide);cancel.addEventListener("click",hide);
+  modal.addEventListener("click",e=>{if(e.target===modal)hide();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modal.classList.contains("active"))hide();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&job){job.cancelled=true;status.textContent="Rendering interrupted. Please keep this tab visible.";}});
+  window.addEventListener("pagehide",()=>{if(job){job.cancelled=true;job.stream?.getTracks().forEach(t=>t.stop());}if(resultUrl)URL.revokeObjectURL(resultUrl);});
+  function snapshot(){
+    const root=$("chatBox");if(!root)return [];
+    return Array.from(root.querySelectorAll(":scope > .chatMsg")).flatMap(row=>{
+      const bubble=row.querySelector(".bubble");if(!bubble)return [];
+      const video=bubble.querySelector("video");
+      if(row.dataset.persist==="0"&&!video)return [];
+      const body=bubble.querySelector(".asstText,.userText"), me=row.classList.contains("me");
+      const clone=body?.cloneNode(true);clone?.querySelectorAll(".typeCursor").forEach(n=>n.remove());
+      const txt=clone?.textContent||"";
+      // Read the live DOM's line breaks without modifying it.
+      const text=body?(body.innerText||txt).replace(/\u200b/g,"").trim():"";
+      const imgs=Array.from(bubble.querySelectorAll(":scope > img"));
+      if(!text&&!imgs.length&&!video)return [];
+      const name=bubble.querySelector(".name")?.textContent?.trim()||(me?"You":"Assistant");
+      const avatar=row.querySelector(".who img");
+      return [{me,name,text,color:body?getComputedStyle(body).color:"#fff",avatar,imgs,video}];
+    });
+  }
+  function verifiedImage(img){
+    if(!img||!img.complete||!img.naturalWidth)return null;
+    try{const c=document.createElement("canvas");c.width=c.height=1;
+      const x=c.getContext("2d");x.drawImage(img,0,0,1,1);x.getImageData(0,0,1,1);return img;
+    }catch{return null;}
+  }
+  async function imageAsset(img){
+    if(!img)return null;
+    const direct=verifiedImage(img);if(direct)return direct;
+    const src=img.currentSrc||img.src;if(!src)return null;
+    return new Promise(resolve=>{
+      const next=new Image();let done=false;
+      const finish=v=>{if(done)return;done=true;clearTimeout(timer);next.onload=next.onerror=null;resolve(v);};
+      const timer=setTimeout(()=>finish(null),8000);
+      if(/^https?:/i.test(src))next.crossOrigin="anonymous";
+      next.onload=()=>finish(verifiedImage(next));next.onerror=()=>finish(null);next.src=src;
+    });
+  }
+  function videoFrame(video){
+    if(!video||video.readyState<2||!video.videoWidth)return null;
+    try{
+      const c=document.createElement("canvas"),scale=Math.min(1,720/video.videoWidth,1280/video.videoHeight);
+      c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));
+      const x=c.getContext("2d");x.drawImage(video,0,0,c.width,c.height);x.getImageData(0,0,1,1);return c;
+    }catch{return null;}
+  }
+  function wrap(ctx,value,max){
+    const out=[];
+    for(const p of String(value).replace(/\r/g,"").split("\n")){
+      if(!p){out.push("");continue;}
+      let line="";
+      for(const word of p.match(/\S+\s*|\s+/gu)||[]){
+        if(ctx.measureText(line+word).width<=max){line+=word;continue;}
+        if(line.trim()){out.push(line.trimEnd());line="";}
+        for(const ch of Array.from(word)){
+          if(line&&ctx.measureText(line+ch).width>max){out.push(line.trimEnd());line="";}
+          if(line||ch.trim())line+=ch;
+        }
+      }
+      if(line||!out.length)out.push(line.trimEnd());
+    }
+    return out;
+  }
+  function round(ctx,x,y,w,h,r){
+    r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+  }
+  function fitText(ctx,text,width){
+    if(ctx.measureText(text).width<=width)return text;
+    const chars=Array.from(text);while(chars.length&&ctx.measureText(chars.join("")+"…").width>width)chars.pop();
+    return chars.join("")+"…";
+  }
+  function paintImage(ctx,img,x,y,w,h,r){
+    ctx.save();round(ctx,x,y,w,h,r);ctx.clip();ctx.drawImage(img,x,y,w,h);ctx.restore();
+  }
+  async function layout(ctx,rows,j){
+    const assets=new Map();let y=12,missing=0;
+    function load(img){if(!img)return Promise.resolve(null);const key=img.currentSrc||img.src||img;if(!assets.has(key))assets.set(key,imageAsset(img));return assets.get(key);}
+    const result=[];
+    for(let i=0;i<rows.length;i++){
+      check(j);const m=rows[i];
+      const avatar=await load(m.avatar);
+      const media=await Promise.all(m.imgs.map(async img=>({asset:await load(img),label:"Image unavailable"})));
+      if(m.video)media.push({asset:videoFrame(m.video),label:"Video frame unavailable"});
+      check(j);ctx.font="13px "+FONT;
+      const lines=m.text?wrap(ctx,m.text,222):[];
+      let width=84;
+      for(const s of lines)width=Math.max(width,ctx.measureText(s).width+20);
+      ctx.font="bold 13px "+FONT;width=Math.max(width,ctx.measureText(m.name).width+20);
+      if(media.length)width=242;width=Math.min(242,Math.ceil(width));
+      let height=12+17+(lines.length?lines.length*18:0)+8;
+      const images=media.map(item=>{
+        const a=item.asset;let w=width-20,h=38;
+        if(a){const aw=a.naturalWidth||a.width,ah=a.naturalHeight||a.height;
+          h=Math.min(400,w*ah/aw);w=Math.min(w,h*aw/ah);}
+        else missing++;
+        const dy=height;height+=h+8;return {...item,w,h,dy};
+      });
+      result.push({...m,avatar,lines,images,width,height,y,x:m.me?W-44-width:44});
+      y+=height+12;
+      status.textContent="Preparing chat "+(i+1)+"/"+rows.length+"…";
+    }
+    return {messages:result,missing};
+  }
+  function draw(ctx,messages,visible,scroll){
+    ctx.fillStyle="#101010";ctx.fillRect(0,0,W,H);
+    ctx.save();ctx.beginPath();ctx.rect(0,TOP,W,VH);ctx.clip();
+    for(let i=0;i<=visible&&i<messages.length;i++){
+      const m=messages[i],y=TOP+m.y-scroll;
+      if(y+m.height<TOP||y>BOTTOM)continue;
+      const ax=m.me?W-38:10;
+      round(ctx,ax,y,28,28,9);ctx.fillStyle="#262626";ctx.fill();
+      if(m.avatar&&!m.me){
+        const a=m.avatar,sz=Math.min(a.naturalWidth,a.naturalHeight);
+        ctx.save();round(ctx,ax,y,28,28,9);ctx.clip();
+        ctx.drawImage(a,(a.naturalWidth-sz)/2,(a.naturalHeight-sz)/2,sz,sz,ax,y,28,28);ctx.restore();
+      }else{ctx.fillStyle="#ddd";ctx.font="bold 8px "+FONT;ctx.textAlign="center";ctx.fillText(m.me?"You":"AI",ax+14,y+17);ctx.textAlign="left";}
+      round(ctx,m.x,y,m.width,m.height,13);ctx.fillStyle=m.me?"#292929":"#242424";ctx.fill();ctx.strokeStyle="#555";ctx.lineWidth=.7;ctx.stroke();
+      ctx.font="bold 13px "+FONT;ctx.fillStyle=m.me?"#fff":"#ffcc00";
+      ctx.fillText(fitText(ctx,m.name,m.width-20),m.x+10,y+18);
+      ctx.font="13px "+FONT;ctx.fillStyle=m.me?"#fff":m.color||"#fff";
+      for(let k=0;k<m.lines.length;k++)ctx.fillText(m.lines[k],m.x+10,y+35+k*18);
+      for(const im of m.images){
+        const ix=m.x+10,iy=y+im.dy;
+        if(im.asset)paintImage(ctx,im.asset,ix,iy,im.w,im.h,9);
+        else{round(ctx,ix,iy,im.w,im.h,8);ctx.fillStyle="#393939";ctx.fill();ctx.fillStyle="#ccc";ctx.font="11px "+FONT;ctx.fillText(im.label,ix+8,iy+23);}
+      }
+    }
+    ctx.restore();
+    ctx.fillStyle="#080808";ctx.fillRect(0,0,W,TOP);ctx.fillRect(0,BOTTOM,W,H-BOTTOM);
+    ctx.textAlign="center";ctx.fillStyle="#ffcc00";ctx.font="bold 18px "+FONT;ctx.fillText("Roleplay-chat",W/2,32);
+    ctx.fillStyle="#aaa";ctx.font="11px "+FONT;ctx.fillText("roleplay-chat.com",W/2,629);ctx.textAlign="left";
+  }
+  function timeline(messages){
+    let t=0,scroll=0;const stages=[];
+    for(let i=0;i<messages.length;i++){
+      const m=messages[i],end=Math.max(scroll,m.y+m.height+10-VH);
+      const first=Math.max(scroll,Math.min(end,Math.max(0,m.y-10)));
+      const words=(m.text.match(/\S+/gu)||[]).length;
+      const read=Math.max(1.7,words/3.5,Array.from(m.text).length/18)+(m.images.length?m.images.length*1.4:0);
+      const move=first>scroll?.36:0,overflow=Math.max(0,end-first);
+      const duration=move+Math.max(read,overflow/70+1.2);
+      stages.push({i,start:t,end:t+duration,from:scroll,first,to:end,move,overflow});t+=duration;scroll=end;
+    }
+    return {stages,total:t+1.2};
+  }
+  function makeRecorder(stream){
+    const types=["video/mp4;codecs=avc1.420034,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    for(const mimeType of types){
+      try{if(MediaRecorder.isTypeSupported&&!MediaRecorder.isTypeSupported(mimeType))continue;
+        return new MediaRecorder(stream,{mimeType,videoBitsPerSecond:3500000,audioBitsPerSecond:64000});}catch{}
+    }
+    return new MediaRecorder(stream);
+  }
+  function audioSetup(j){
+    try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+      const ac=new AC();j.audio=ac;j.audioDest=ac.createMediaStreamDestination();j.audioReady=ac.resume().catch(()=>{});
+    }catch{}
+  }
+  function ping(j){
+    try{const ac=j.audio;if(!ac||ac.state!=="running")return;
+      const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+      o.type="sine";o.frequency.setValueAtTime(640,t);o.frequency.exponentialRampToValueAtTime(920,t+.07);
+      g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.12);
+      o.connect(g);g.connect(j.audioDest);o.start(t);o.stop(t+.13);
+    }catch{}
+  }
+  async function render(j,rows,size){
+    if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw Error("Video export is not supported in this browser. Try Chrome, Edge or a newer Safari.");
+    const canvas=document.createElement("canvas");canvas.width=size;canvas.height=Math.round(size*16/9);
+    const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas is unavailable.");
+    ctx.scale(size/W,size/W);
+    const {messages,missing}=await layout(ctx,rows,j);check(j);
+    const {stages,total}=timeline(messages);
+    draw(ctx,messages,0,0);
+    const stream=canvas.captureStream(30);j.stream=stream;
+    if(j.audioReady)await Promise.race([j.audioReady,new Promise(r=>setTimeout(r,500))]);
+    if(j.audio?.state==="running"&&j.audioDest)for(const track of j.audioDest.stream.getAudioTracks())stream.addTrack(track);
+    check(j);const recorder=makeRecorder(stream);j.recorder=recorder;
+    const chunks=[];let recorderError=null;
+    const stopped=new Promise(resolve=>{
+      recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+      recorder.onerror=e=>{recorderError=e.error||Error("Video encoding failed.");resolve();};
+      recorder.onstop=()=>resolve();
+    });
+    recorder.start(1000);const zero=performance.now();let last=-1;
+    const ease=x=>x*x*(3-2*x);
+    try{
+      await new Promise((resolve,reject)=>{
+        function frame(now){
+          try{
+            check(j);if(recorderError)throw recorderError;
+            if(recorder.state==="inactive")throw Error("Video recording stopped unexpectedly.");
+            const sec=(now-zero)/1000;let s=stages.find(v=>sec<v.end)||stages[stages.length-1];
+            const dt=Math.max(0,sec-s.start);
+            let scroll=s.first;
+            if(s.move&&dt<s.move)scroll=s.from+(s.first-s.from)*ease(dt/s.move);
+            else if(s.overflow){const span=Math.max(.2,s.end-s.start-s.move-1);scroll=s.first+(s.to-s.first)*Math.min(1,Math.max(0,(dt-s.move-.5)/span));}
+            if(s.i!==last){last=s.i;ping(j);}
+            draw(ctx,messages,s.i,scroll);
+            const pct=Math.min(100,Math.floor(sec/total*100));
+            if(progress.value!==pct){progress.value=pct;status.textContent="Rendering "+pct+"% · "+Math.ceil(Math.max(0,total-sec))+" sec remaining";}
+            if(sec>=total){resolve();return;}
+            requestAnimationFrame(frame);
+          }catch(e){reject(e);}
+        }
+        requestAnimationFrame(frame);
+      });
+    }finally{if(recorder.state!=="inactive")recorder.stop();await stopped;}
+    check(j);if(recorderError)throw recorderError;
+    const mime=recorder.mimeType||chunks[0]?.type||"video/webm";
+    const blob=new Blob(chunks,{type:mime});if(!blob.size)throw Error("The browser produced an empty video.");
+    return {blob,missing,total};
+  }
+  start.addEventListener("click",async()=>{
+    if(job)return;
+    const rows=snapshot();if(!rows.length){status.textContent="There are no messages to export yet.";return;}
+    releaseResult();const j={cancelled:false};job=j;
+    start.disabled=true;resolution.disabled=true;cancel.textContent="Cancel rendering";progress.hidden=false;progress.value=0;
+    status.textContent="Preparing "+rows.length+" messages…";audioSetup(j);
+    try{
+      const {blob,missing,total}=await render(j,rows,Number(resolution.value)||1080);
+      check(j);resultUrl=URL.createObjectURL(blob);
+      const ext=blob.type.toLowerCase().includes("mp4")?"mp4":"webm";
+      download.href=resultUrl;download.download="roleplay-shorts-"+Date.now()+"."+ext;download.hidden=false;
+      preview.src=resultUrl;preview.hidden=false;progress.value=100;start.hidden=true;
+      status.textContent="Video ready ("+ext.toUpperCase()+", "+Math.round(total)+" sec)."+(missing?"\n"+missing+" unavailable media item(s) shown as placeholders.":"");
+    }catch(e){status.textContent=e.name==="AbortError"?"Rendering cancelled. Your chat is unchanged.":(e.message||"Video export failed.")+" Try 720p or a different browser.";}
+    finally{
+      j.stream?.getTracks().forEach(t=>t.stop());j.audioDest?.stream.getTracks().forEach(t=>t.stop());
+      if(j.audio)try{await j.audio.close();}catch{}
+      job=null;start.disabled=false;resolution.disabled=false;cancel.textContent="Close";
+    }
+  });
+})();
+</script>
+<!-- MAKE_SHORTS_EXPORT_END -->
 </body>
 </html>
