@@ -2529,53 +2529,65 @@ async function startYoutubeDemoPromo(){
   const run={player:null,poll:null,timeout:null,tried:new Set(),selected:false};
   youtubeDemoRun=run;
   const active=()=>youtubeDemoRun===run;
-  const fail=()=>{if(active())status.textContent="Video unavailable here. Watch on YouTube below.";};
+  const fail=()=>{
+    if(!active())return;
+    stopYoutubeDemoPromo();
+    status.textContent="Video unavailable here. Watch on YouTube below.";
+  };
   status.textContent="Loading a random demo…";
   try{
     const YT=await loadYoutubeDemoApi();if(!active())return;
-    const iframe=document.createElement("iframe");
-    const params=new URLSearchParams({enablejsapi:"1",listType:"playlist",list:YOUTUBE_DEMO_UPLOADS,autoplay:"0",playsinline:"1",controls:"1",rel:"0",origin:location.origin});
-    iframe.src="https://www.youtube.com/embed/videoseries?"+params.toString();
-    iframe.title="Random Roleplay Chat demo";iframe.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";
-    iframe.allowFullscreen=true;iframe.referrerPolicy="strict-origin-when-cross-origin";
-    iframe.style.cssText="width:100%;height:100%;border:0;display:block;";
+    const params=new URLSearchParams({enablejsapi:"1",autoplay:"0",playsinline:"1",controls:"1",rel:"0",origin:location.origin});
+    function makeFrame(src){
+      const iframe=document.createElement("iframe");
+      iframe.src=src;iframe.title="Random Roleplay Chat demo";
+      iframe.allow="encrypted-media; picture-in-picture; fullscreen";
+      iframe.allowFullscreen=true;iframe.referrerPolicy="strict-origin-when-cross-origin";
+      iframe.style.cssText="width:100%;height:100%;border:0;display:block;";
+      return iframe;
+    }
+    const playlistParams=new URLSearchParams(params);
+    playlistParams.set("listType","playlist");playlistParams.set("list",YOUTUBE_DEMO_UPLOADS);
+    const iframe=makeFrame("https://www.youtube.com/embed/videoseries?"+playlistParams.toString());
     host.replaceChildren(iframe);
     function select(player){
-      if(!active())return false;
-      const ids=player.getPlaylist?.()||[];
+      if(!active()||run.selected)return true;
+      const ids=(player.getPlaylist?.()||[]).filter(id=>typeof id==="string"&&/^[A-Za-z0-9_-]{11}$/.test(id));
       if(!ids.length)return false;
       const index=pickYoutubeDemoIndex(ids,youtubeDemoPreviousId,run.tried);
       if(index<0){fail();return true;}
-      run.selected=true;run.tried.add(ids[index]);youtubeDemoPreviousId=ids[index];
-      player.mute();player.playVideoAt(index);
-      status.textContent="Playing a random demo · tap the player to unmute.";
+      const id=ids[index];run.selected=true;run.tried.add(id);youtubeDemoPreviousId=id;
+      clearInterval(run.poll);clearTimeout(run.timeout);
+      // Replace the cued playlist with a single-video embed. No JS play calls:
+      // playback starts only when the viewer presses YouTube's native play button.
+      try{player.destroy();}catch{}
+      run.player=null;
+      const videoFrame=makeFrame("https://www.youtube.com/embed/"+encodeURIComponent(id)+"?"+params.toString());
+      host.replaceChildren(videoFrame);
+      status.textContent="Press ▶ to watch the demo.";
+      run.player=new YT.Player(videoFrame,{events:{
+        onStateChange:({data})=>{
+          if(!active())return;
+          if(data===1)status.textContent="Enjoy the demo!";
+          if(data===0)status.textContent="Press ▶ to watch again, or visit our YouTube channel.";
+        },
+        onError:()=>{if(active())fail();}
+      }});
       return true;
     }
     run.player=new YT.Player(iframe,{
       events:{
         onReady:({target})=>{
-          if(!active())return;
-          target.mute();
-          // Cue first, then choose from the actual playlist before playback starts.
+          if(!active()||run.selected)return;
           target.cuePlaylist({listType:"playlist",list:YOUTUBE_DEMO_UPLOADS});
           let attempts=0;
           run.poll=setInterval(()=>{
-            if(!active()){clearInterval(run.poll);return;}
-            try{if(select(target)){clearInterval(run.poll);return;}}catch{}
-            if(++attempts>=35){clearInterval(run.poll);run.selected=true;target.mute();target.playVideo();status.textContent="Tap the player if autoplay is blocked.";}
+            if(!active()||run.selected){clearInterval(run.poll);return;}
+            try{if(select(target)){clearInterval(run.poll);return;}}catch{fail();return;}
+            if(++attempts>=35)fail();
           },200);
         },
-        onStateChange:({target,data})=>{
-          if(!active())return;
-          if(data===1){clearTimeout(run.timeout);status.textContent="Tap the player to unmute or change videos.";}
-          if(data===0&&run.selected){run.tried.clear();try{select(target);}catch{}}
-        },
-        onAutoplayBlocked:()=>{if(active())status.textContent="Tap ▶ to play the demo."},
-        onError:({target})=>{
-          if(!active())return;
-          if(run.selected&&run.tried.size<5){try{if(select(target))return;}catch{}}
-          fail();
-        }
+        onError:()=>{if(active()&&!run.selected)fail();}
       }
     });
     run.timeout=setTimeout(()=>{if(active()&&!run.selected)fail();},15000);
