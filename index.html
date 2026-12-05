@@ -1754,16 +1754,10 @@ Deleting browser data will erase your character, chat history, and access permis
         <p style="text-align:center; color:rgba(255,255,255,.7); font-size:12px; line-height:1.5; margin:0 0 16px;">
           Explore demo videos of Image &amp; Video Chat on our official YouTube channel.
         </p>
-        <div style="display:grid; gap:9px;">
-          <div style="padding:12px 13px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.16); border-radius:12px;">
-            <div style="color:#ffcc00; font-size:13px; font-weight:900; margin-bottom:4px;">IMAGE CHAT</div>
-            <div style="color:rgba(255,255,255,.84); font-size:12px; line-height:1.55;">See how images appear alongside character conversations.</div>
-          </div>
-          <div style="padding:12px 13px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.16); border-radius:12px;">
-            <div style="color:#ffcc00; font-size:13px; font-weight:900; margin-bottom:4px;">VIDEO CHAT</div>
-            <div style="color:rgba(255,255,255,.84); font-size:12px; line-height:1.55;">Watch examples of images brought to life as videos.</div>
-          </div>
+        <div id="youtubeDemoPlayerWrap" style="position:relative; width:100%; aspect-ratio:16/9; min-height:200px; background:#000; border:1px solid rgba(255,255,255,.16); border-radius:12px; overflow:hidden;">
+          <div id="youtubeDemoPlayerHost" style="position:absolute; inset:0;"></div>
         </div>
+        <p id="youtubeDemoPlayerStatus" role="status" style="margin:7px 0 0; text-align:center; color:rgba(255,255,255,.65); font-size:11px;">Loading a random demo…</p>
         <a href="https://www.youtube.com/@Roleplay-Chat_comOfficial"
            target="_blank" rel="noopener noreferrer" id="youtubeDemoPromoGo" class="btn"
            style="margin-top:17px; display:flex; align-items:center; justify-content:center; background:#ffcc00; border:1px solid #e5b800; color:#000; font-weight:900; text-decoration:none;">
@@ -2486,9 +2480,111 @@ async function clearHistory(){
     // --------- MySecretPass.link promo (General text chat only)
 let mySecretPassPromoTimer = null;
 
+// Official channel uploads playlist: derived from UCUy5AA0IZ6dHWMldqHW4Cng.
+const YOUTUBE_DEMO_UPLOADS = "UUUy5AA0IZ6dHWMldqHW4Cng";
+let youtubeDemoApiPromise = null;
+let youtubeDemoRun = null;
+let youtubeDemoPreviousId = "";
+
+function loadYoutubeDemoApi(){
+  if (window.YT && typeof window.YT.Player === "function") return Promise.resolve(window.YT);
+  if (youtubeDemoApiPromise) return youtubeDemoApiPromise;
+  youtubeDemoApiPromise = new Promise((resolve, reject)=>{
+    let done=false;
+    const previous=window.onYouTubeIframeAPIReady;
+    let script=document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+    const finish=(error)=>{
+      if(done)return;done=true;clearInterval(poll);clearTimeout(timeout);
+      if(error)reject(error);else resolve(window.YT);
+    };
+    const ready=()=>{if(window.YT && typeof window.YT.Player==="function")finish();};
+    const poll=setInterval(ready,100);
+    const timeout=setTimeout(()=>finish(new Error("YouTube player timeout")),12000);
+    window.onYouTubeIframeAPIReady=function(){
+      try{if(typeof previous==="function")previous();}finally{ready();}
+    };
+    if(!script){
+      script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;
+      script.addEventListener("error",()=>{script.remove();finish(new Error("YouTube API unavailable"));},{once:true});
+      document.head.appendChild(script);
+    }
+    ready();
+  }).catch(err=>{youtubeDemoApiPromise=null;throw err;});
+  return youtubeDemoApiPromise;
+}
+function stopYoutubeDemoPromo(){
+  const run=youtubeDemoRun;youtubeDemoRun=null;
+  if(run){clearInterval(run.poll);clearTimeout(run.timeout);try{run.player?.destroy();}catch{}}
+  document.getElementById("youtubeDemoPlayerHost")?.replaceChildren();
+}
+function pickYoutubeDemoIndex(ids,previous,tried,random=Math.random){
+  const available=ids.map((id,index)=>({id,index})).filter(x=>typeof x.id==="string"&&x.id&&!tried.has(x.id));
+  const different=available.filter(x=>x.id!==previous),pool=different.length?different:available;
+  return pool.length?pool[Math.floor(random()*pool.length)].index:-1;
+}
+async function startYoutubeDemoPromo(){
+  stopYoutubeDemoPromo();
+  const host=document.getElementById("youtubeDemoPlayerHost"),status=document.getElementById("youtubeDemoPlayerStatus");
+  if(!host||!status)return;
+  const run={player:null,poll:null,timeout:null,tried:new Set(),selected:false};
+  youtubeDemoRun=run;
+  const active=()=>youtubeDemoRun===run;
+  const fail=()=>{if(active())status.textContent="Video unavailable here. Watch on YouTube below.";};
+  status.textContent="Loading a random demo…";
+  try{
+    const YT=await loadYoutubeDemoApi();if(!active())return;
+    const iframe=document.createElement("iframe");
+    const params=new URLSearchParams({enablejsapi:"1",listType:"playlist",list:YOUTUBE_DEMO_UPLOADS,autoplay:"0",playsinline:"1",controls:"1",rel:"0",origin:location.origin});
+    iframe.src="https://www.youtube.com/embed/videoseries?"+params.toString();
+    iframe.title="Random Roleplay Chat demo";iframe.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";
+    iframe.allowFullscreen=true;iframe.referrerPolicy="strict-origin-when-cross-origin";
+    iframe.style.cssText="width:100%;height:100%;border:0;display:block;";
+    host.replaceChildren(iframe);
+    function select(player){
+      if(!active())return false;
+      const ids=player.getPlaylist?.()||[];
+      if(!ids.length)return false;
+      const index=pickYoutubeDemoIndex(ids,youtubeDemoPreviousId,run.tried);
+      if(index<0){fail();return true;}
+      run.selected=true;run.tried.add(ids[index]);youtubeDemoPreviousId=ids[index];
+      player.mute();player.playVideoAt(index);
+      status.textContent="Playing a random demo · tap the player to unmute.";
+      return true;
+    }
+    run.player=new YT.Player(iframe,{
+      events:{
+        onReady:({target})=>{
+          if(!active())return;
+          target.mute();
+          // Cue first, then choose from the actual playlist before playback starts.
+          target.cuePlaylist({listType:"playlist",list:YOUTUBE_DEMO_UPLOADS});
+          let attempts=0;
+          run.poll=setInterval(()=>{
+            if(!active()){clearInterval(run.poll);return;}
+            try{if(select(target)){clearInterval(run.poll);return;}}catch{}
+            if(++attempts>=35){clearInterval(run.poll);run.selected=true;target.mute();target.playVideo();status.textContent="Tap the player if autoplay is blocked.";}
+          },200);
+        },
+        onStateChange:({target,data})=>{
+          if(!active())return;
+          if(data===1){clearTimeout(run.timeout);status.textContent="Tap the player to unmute or change videos.";}
+          if(data===0&&run.selected){run.tried.clear();try{select(target);}catch{}}
+        },
+        onAutoplayBlocked:()=>{if(active())status.textContent="Tap ▶ to play the demo."},
+        onError:({target})=>{
+          if(!active())return;
+          if(run.selected&&run.tried.size<5){try{if(select(target))return;}catch{}}
+          fail();
+        }
+      }
+    });
+    run.timeout=setTimeout(()=>{if(active()&&!run.selected)fail();},15000);
+  }catch(err){if(active())fail();}
+}
 function closeMySecretPassPromo(){
   const modal = document.getElementById("mySecretPassPromoModal");
   if (!modal) return;
+  stopYoutubeDemoPromo();
   modal.classList.remove("active");
 
   // Keep body scroll locked only if another modal is still open.
@@ -2526,6 +2622,8 @@ function openMySecretPassPromo(){
 
   modal.classList.add("active");
   document.body.classList.add("modalOpen");
+  if (showYoutube) startYoutubeDemoPromo();
+  else stopYoutubeDemoPromo();
 }
 
 function startMySecretPassPromoForGeneral(session){
