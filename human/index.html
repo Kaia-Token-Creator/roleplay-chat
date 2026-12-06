@@ -244,6 +244,46 @@
   color: #ffffff;
 }
 
+
+    /* HerTelegram promotion — same modal design as the main chat */
+    body.modalOpen{ height:100dvh; overflow:hidden; }
+    .modalOverlay{
+      position:fixed; inset:0; background:rgba(0,0,0,.72);
+      display:none; align-items:center; justify-content:center;
+      padding:18px 14px; z-index:10050; overflow:auto;
+      overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+    }
+    .modalOverlay.active{ display:flex; }
+    .modal{
+      width:min(470px,100%); max-height:88dvh;
+      border-radius:20px; border:1px solid rgba(255,255,255,.16);
+      background:rgba(10,10,10,.92); box-shadow:var(--shadow);
+      display:flex; flex-direction:column; overflow:hidden;
+    }
+    .modalHeader{
+      padding:14px 16px; border-bottom:1px solid rgba(255,255,255,.10);
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      flex:0 0 auto;
+    }
+    .modalHeader h3{ margin:0; color:var(--accent); font-size:14px; font-weight:900; letter-spacing:.2px; }
+    .xBtn{
+      background:rgba(255,255,255,.08); color:var(--fg);
+      border-radius:12px; padding:8px 10px; cursor:pointer;
+      border:1px solid rgba(255,255,255,.14);
+    }
+    .modalBody{
+      padding:19px 18px 18px; flex:1 1 auto; min-height:0; overflow:auto;
+      overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+      text-align:center;
+    }
+    .herPromoHeadline{ font-size:23px; font-weight:900; line-height:1.2; margin:0 0 7px; }
+    .herPromoSubtitle{ color:rgba(255,255,255,.84); font-size:14px; font-weight:600; line-height:1.5; margin:0 0 16px; }
+    .herPromoLink{
+      display:block; overflow:hidden; border-radius:12px;
+      border:1px solid rgba(255,255,255,.16);
+    }
+    .herPromoLink img{ display:block; width:100%; height:auto; }
+    .herPromoLink:focus-visible,.xBtn:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; }
   </style>
 </head>
 
@@ -383,6 +423,56 @@ if (infoBtn && infoMenu){
   });
 }
 
+  </script>
+
+  <!-- HerTelegram entry promotion: Community Chat only -->
+  <div id="herTelegramPromoModal" class="modalOverlay" role="dialog"
+       aria-modal="true" aria-labelledby="herTelegramPromoTitle" aria-describedby="herTelegramPromoSubtitle">
+    <div class="modal">
+      <div class="modalHeader">
+        <h3 id="herTelegramPromoTitle">HERTELEGRAM.COM</h3>
+        <button class="xBtn" id="closeHerTelegramPromo" type="button" aria-label="Close promotion">X</button>
+      </div>
+      <div class="modalBody">
+        <p class="herPromoHeadline">Find her. Contact her.</p>
+        <p class="herPromoSubtitle" id="herTelegramPromoSubtitle">Unlock Her Telegram &amp; Snapchat IDs.</p>
+        <a class="herPromoLink" id="herTelegramPromoLink" href="https://hertelegram.com/"
+           target="_blank" rel="noopener noreferrer" aria-label="Visit HerTelegram (opens in a new tab)">
+          <img src="./hertelegram-promo.jpg" width="1200" height="630" alt="HerTelegram — Unlock Telegram &amp; Snapchat IDs">
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const modal = document.getElementById("herTelegramPromoModal");
+      const closeBtn = document.getElementById("closeHerTelegramPromo");
+      const promoLink = document.getElementById("herTelegramPromoLink");
+      const page = document.querySelector(".wrap");
+      const close = () => {
+        if (!modal.classList.contains("active")) return;
+        modal.classList.remove("active");
+        document.body.classList.remove("modalOpen");
+        if (page) page.inert = false;
+        document.querySelector(".logo")?.focus({preventScroll:true});
+      };
+      closeBtn.addEventListener("click", close);
+      promoLink.addEventListener("click", close);
+      modal.addEventListener("click", event => { if (event.target === modal) close(); });
+      document.addEventListener("keydown", event => {
+        if (!modal.classList.contains("active")) return;
+        if (event.key === "Escape") { event.preventDefault(); close(); }
+        if (event.key === "Tab") {
+          if (event.shiftKey && document.activeElement === closeBtn) { event.preventDefault(); promoLink.focus(); }
+          else if (!event.shiftKey && document.activeElement === promoLink) { event.preventDefault(); closeBtn.focus(); }
+        }
+      });
+      modal.classList.add("active");
+      document.body.classList.add("modalOpen");
+      if (page) page.inert = true;
+      closeBtn.focus({preventScroll:true});
+    })();
   </script>
 </body>
 </html>
