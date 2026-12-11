@@ -1,7 +1,7 @@
 const json = (obj,status=200)=>new Response(JSON.stringify(obj),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const validURL=s=>{try {const u=new URL(s);return u.protocol==='https:' && !u.username && !u.password;}catch{return false;}};
 const timingEqual=async(a,b)=>{const enc=new TextEncoder();const [x,y]=await Promise.all([a,b].map(v=>crypto.subtle.digest('SHA-256',enc.encode(v))));let diff=0;for(let i=0;i<32;i++)diff|=new Uint8Array(x)[i]^new Uint8Array(y)[i];return diff===0;};
-async function authorized(req,env){if(!env.ADMIN_PASSWORD||env.ADMIN_PASSWORD.length<16)return false;const a=req.headers.get('Authorization')||'';return a.startsWith('Bearer ')&&await timingEqual(a.slice(7),env.ADMIN_PASSWORD);}
+async function authorized(req,env){if(!env.ADMIN_PASSWORD||Array.from(env.ADMIN_PASSWORD).length<8)return false;const a=req.headers.get('Authorization')||'';if(!a.startsWith('Bearer '))return false;let supplied=a.slice(7);if(supplied.startsWith('b64.')){try{supplied=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(supplied.slice(4)),c=>c.charCodeAt(0)));}catch{return false;}}return await timingEqual(supplied,env.ADMIN_PASSWORD);}
 const posterOK=s=>validURL(s)||(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)&&s.length<=500000);
 export default {async fetch(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;try{
  if(p==='/api/dramas'&&m==='GET'){const {results}=await env.DB.prepare('SELECT id,title,synopsis,link FROM dramas ORDER BY created_at DESC').all();return json(results);}
