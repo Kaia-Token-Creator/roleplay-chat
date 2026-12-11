@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {score,shuffled} from './public/search.js';
+test('띄어쓰기/오타/부분 일치',()=>{assert.equal(score('계 약 결 혼','계약결혼'),100);assert.ok(score('계약결흔','계약결혼')>0);assert.ok(score('결혼','계약결혼')>0);assert.equal(score('우주여행','계약결혼'),0);assert.ok(score('reveneg','Revenge')>0);});test('shuffle retains items',()=>assert.deepEqual(shuffled([1,2,3]).sort(),[1,2,3]));
