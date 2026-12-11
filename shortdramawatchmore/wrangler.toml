@@ -7,6 +7,7 @@ routes = [{ pattern = "shortdramawatchmore.roleplay-chat.com", custom_domain = t
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
+html_handling = "none"
 [[d1_databases]]
 binding = "DB"
 database_name = "shortdramawatchmore"
