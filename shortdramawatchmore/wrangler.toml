@@ -10,4 +10,4 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "shortdramawatchmore"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cfb3e4ef-4144-4012-8b04-b12fadb2d19f"
