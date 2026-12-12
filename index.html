@@ -1847,6 +1847,33 @@ const __TAB_ID_FROM_URL__ = (() => {
     const DEFAULT_TITLE = "roleplay-chat.com | No-login AI Roleplay"; // (3) ADDED
     document.title = DEFAULT_TITLE; // (3) ADDED
 
+// Record an actual chat view, not the character setup or payment modal.
+function trackChatPageView(title){
+  document.title = title;
+  if (typeof window.gtag !== "function") return;
+  const pageLocation = location.origin + location.pathname;
+  // Keep tab/session identifiers and chat contents out of the new event.
+  let referrer = "";
+  try {
+    if (document.referrer){
+      const url = new URL(document.referrer);
+      referrer = url.origin + url.pathname;
+    }
+  }catch(e){}
+  try{
+    window.gtag("event", "page_view", {
+      send_to: "G-4VRNKXVX3J",
+      page_title: title,
+      page_location: pageLocation,
+      page_referrer: referrer
+    });
+  }catch(e){}
+}
+function textChatPageTitle(session){
+  const label = session.tier === "uncensored" ? "Paid Text Chat" : "Free Text Chat";
+  return session.name + " | roleplay-chat.com (" + label + ")";
+}
+
     const viewSetup = $("#viewSetup");
     const viewChat = $("#viewChat");
 
@@ -2698,7 +2725,7 @@ async function enterChat(session){
   document.documentElement.style.setProperty("--chatColor", session.fontColor || "#000000");
 
   // ✅ 탭 타이틀
-  document.title = session.name + " | roleplay-chat.com";
+  trackChatPageView(textChatPageTitle(session));
 
   // ✅ 아바타 (DOM이 없어도 에러 안 나게)
   if (chatAvatar){
@@ -3904,6 +3931,7 @@ function openPayModalForCurrentChat(){
       if (cur){
         cur.tier = "uncensored";
         try{ saveSession(cur); }catch(e){ console.error(e); }
+        trackChatPageView(textChatPageTitle(cur));
       }
 
       setUnlockUIVisibility();

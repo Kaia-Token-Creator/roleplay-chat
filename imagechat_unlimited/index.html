@@ -11,7 +11,40 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-  <title>Image Chat | roleplay-chat.com</title>
+  <title>Image chat | roleplay-chat.com (Image Chat Unlimited)</title>
+
+<!-- GA4: send chat page view only after session/payment validation -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-4VRNKXVX3J"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function(){ window.dataLayer.push(arguments); };
+  window.gtag("js", new Date());
+  window.gtag("config", "G-4VRNKXVX3J", {send_page_view:false});
+</script>
+<script>
+// Record an actual chat view, not the character setup or payment modal.
+function trackChatPageView(title){
+  document.title = title;
+  if (typeof window.gtag !== "function") return;
+  const pageLocation = location.origin + location.pathname;
+  // Keep tab/session identifiers and chat contents out of the new event.
+  let referrer = "";
+  try {
+    if (document.referrer){
+      const url = new URL(document.referrer);
+      referrer = url.origin + url.pathname;
+    }
+  }catch(e){}
+  try{
+    window.gtag("event", "page_view", {
+      send_to: "G-4VRNKXVX3J",
+      page_title: title,
+      page_location: pageLocation,
+      page_referrer: referrer
+    });
+  }catch(e){}
+}
+</script>
 
   <!-- Fonts (same as main) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1437,9 +1470,9 @@ let history = [];
 
   // 2) title + header
   if (session?.name){
-    document.title = `Image chat with ${session.name} | roleplay-chat.com`;
+    document.title = `${session.name} | roleplay-chat.com (Image Chat Unlimited)`;
   } else {
-    document.title = "Image chat | roleplay-chat.com";
+    document.title = "Image chat | roleplay-chat.com (Image Chat Unlimited)";
   }
 
   const titleEl = document.getElementById("imgChatTitle");
@@ -1466,6 +1499,7 @@ let history = [];
     return;
   }
 
+  trackChatPageView(document.title);
   maybeShowSecretGift();
   
   // 5) render history + prune
