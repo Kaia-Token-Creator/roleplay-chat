@@ -15,3 +15,6 @@
 .watch-close:hover{background:#333}.watch-close:focus-visible{outline:2px solid #e90030;outline-offset:3px}
 body:has(.watch-dialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:no-preference){.watch-dialog[open]{animation:watch-in .18s ease-out}@keyframes watch-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}}
+
+/* Admin-only affiliate portal shortcut */
+header.admin-header{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}header.admin-header .brand{justify-self:start}header.admin-header .header-youtube{justify-self:end}.admin-boost-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 13px;border:1px solid #ffd0da;border-radius:9px;background:#fff4f6;color:#c9002b;font-weight:750;font-size:13px;line-height:1.4;white-space:nowrap;text-decoration:none}.admin-boost-link:hover{background:#ffe4ea}.admin-boost-link:focus-visible{outline:2px solid #c9002b;outline-offset:3px}@media(max-width:560px){header.admin-header{grid-template-columns:1fr auto;gap:0 8px}header.admin-header .admin-boost-link{grid-column:1/-1;grid-row:2;justify-self:center;margin:0 0 10px}header.admin-header .header-youtube{grid-column:2;grid-row:1}}
