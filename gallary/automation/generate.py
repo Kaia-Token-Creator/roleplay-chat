@@ -1,0 +1,120 @@
+"""Generate four independent edits of a rights-cleared reference. No automatic publishing."""
+import argparse
+import base64
+import datetime as dt
+import hashlib
+import io
+import json
+import os
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent
+SETTINGS = json.loads((ROOT / "settings.json").read_text())
+SIZE = (1080, 1920)
+
+def validate(m):
+    for k in ("id", "idol", "group_name", "gender", "birth_date", "concept", "title", "reference", "rights_reference", "profile_source"):
+        if not isinstance(m.get(k), str) or not m[k].strip():
+            raise ValueError("Missing " + k)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,90}", m["id"]):
+        raise ValueError("Invalid episode id")
+    today = dt.datetime.now(ZoneInfo("Asia/Seoul")).date()
+    born = dt.date.fromisoformat(m["birth_date"])
+    if today.year - born.year - ((today.month, today.day) < (born.month, born.day)) < 19:
+        raise ValueError("Only verified adult performers are eligible")
+    if m["gender"] not in ("male", "female") or m["concept"] not in SETTINGS["concepts"]:
+        raise ValueError("Unsupported gender or concept")
+    if m.get("distribution_approved") is not True or m.get("reference_approved") is not True:
+        raise ValueError("Reference editing and commercial download rights must be documented")
+    if not isinstance(m.get("tags"), list) or len(m["tags"]) > 30 or any(not isinstance(t,str) or not t.strip() or len(t)>80 for t in m["tags"]):
+        raise ValueError("Invalid tags")
+    if not isinstance(m.get("features"), list) or not m["features"] or any(not isinstance(t,str) or not t.strip() for t in m["features"]):
+        raise ValueError("Verified profile features are required")
+    if not Path(m["reference"]).is_file():
+        raise ValueError("Approved original reference file does not exist")
+    return m
+
+def prompts(m):
+    common = ("Make respectful, photorealistic fictional editorial fan art of the adult performer in the supplied original reference. "
+              "Maintain recognizable likeness; use newly composed lighting, wardrobe, pose, and backdrop. "
+              "Vertical 9:16 composition, subject centered with generous headroom and face visible, no text or logos. "
+              "Fully clothed, nonsexual, no endorsement, no imitation of official documentary imagery. ")
+    concept = m["concept"]
+    if concept == "gender swap":
+        concept = "an imagined adult feminine presentation" if m["gender"] == "male" else "an imagined adult masculine presentation"
+    if concept == "student":
+        concept = "an adult university student"
+    if concept == "royalty":
+        concept = "a fictional king" if m["gender"] == "male" else "a fictional queen"
+    if concept.startswith("politician"):
+        concept = "a fictional alternate-universe statesperson in a neutral studio, no party, symbols, campaign or real-world endorsement"
+    return [common + "Neutral modern studio profile, original styling and composition."] + [
+        common + "Imagine the performer as " + concept + ". " + style
+        for style in ("Elegant waist-up cinematic editorial.", "Full-body fashion portrait with a different pose and appropriate setting.", "Expressive three-quarter portrait, distinct lighting and outfit details.")
+    ]
+
+def write_image(raw, full, thumb):
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.width * 16 != im.height * 9:
+            raise ValueError("Image API did not return requested 9:16 aspect ratio")
+        pic = ImageOps.exif_transpose(im).convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
+        pic.save(full, "WEBP", quality=90)
+        pic.thumbnail((270,480),Image.Resampling.LANCZOS)
+        pic.save(thumb,"WEBP",quality=80)
+
+def generate(m, out, execute):
+    p = prompts(m)
+    if not execute:
+        print(json.dumps({"id": m["id"], "model": SETTINGS["image"]["model"], "quality":"medium", "requests":len(p), "api_size":"1152x2048", "output_size":SIZE}, indent=2))
+        return
+    from openai import OpenAI
+    out.mkdir(parents=True,exist_ok=True)
+    ref = Path(m["reference"]).read_bytes()
+    from PIL import Image
+    with Image.open(io.BytesIO(ref)) as img:
+        if img.format not in ("JPEG","PNG","WEBP"):
+            raise ValueError("Unsupported reference format")
+        ext = {"JPEG":"jpg","PNG":"png","WEBP":"webp"}[img.format]
+    statefile = out / "generation.json"
+    identity = hashlib.sha256(ref + json.dumps(m,sort_keys=True).encode() + json.dumps(p).encode()).hexdigest()
+    state = json.loads(statefile.read_text()) if statefile.exists() else {"identity":identity,"usage":{}}
+    if state["identity"] != identity:
+        raise ValueError("Episode already has different source or prompts")
+    def save():
+        tmp=statefile.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state,indent=2))
+        tmp.replace(statefile)
+    client = OpenAI(max_retries=0)
+    for i,prompt in enumerate(p):
+        full,thumb=out/f"image{i}.webp",out/f"thumb{i}.webp"
+        prev=state["usage"].get(str(i))
+        if prev:
+            if prev.get("status")=="done" and full.is_file() and thumb.is_file():
+                continue
+            raise RuntimeError("Previous image request is incomplete; inspect billing and output before manually resetting it")
+        state["usage"][str(i)]={"status":"requested"}
+        save()
+        result=client.images.edit(model=SETTINGS["image"]["model"],image=("original."+ext,ref,"image/"+("jpeg" if ext=="jpg" else ext)),prompt=prompt,quality="medium",size="1152x2048",n=1,output_format="webp")
+        raw=base64.b64decode(result.data[0].b64_json,validate=True)
+        write_image(raw,full,thumb)
+        usage=getattr(result,"usage",None)
+        state["usage"][str(i)]={"status":"done","tokens":usage.model_dump() if usage is not None else None}
+        save()
+    metadata={k:m[k] for k in ("id","idol","group_name","concept","title","tags","rights_reference","distribution_approved")}
+    (out/"metadata.json").write_text(json.dumps(metadata,indent=2))
+    print("Four generated images ready for quality and rights review; no upload performed.")
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("manifest",type=Path)
+    parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--execute",action="store_true",help="Explicitly allow four paid image requests")
+    a=parser.parse_args()
+    m=validate(json.loads(a.manifest.read_text()))
+    generate(m,a.output/m["id"],a.execute)
+
+if __name__=="__main__":
+    main()
