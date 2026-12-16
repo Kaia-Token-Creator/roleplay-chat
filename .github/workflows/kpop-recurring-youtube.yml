@@ -1,4 +1,5 @@
 name: KPOP recurring public YouTube upload
+run-name: KPOP YouTube ${{ inputs.slot_date || 'native' }} ${{ inputs.gender || 'scheduled' }} ${{ inputs.probe && 'probe' || 'publish' }}
 on:
   schedule:
     - cron: '0 0 * * *' # 09:00 KST male
@@ -10,6 +11,14 @@ on:
         required: true
         type: choice
         options: [male, female]
+      slot_date:
+        description: "Exact KST date for Cloudflare recovery"
+        required: false
+        type: string
+      probe:
+        description: "Verify credentials only; no uploads"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['.github/workflows/kpop-recurring-youtube.yml']
@@ -31,12 +40,15 @@ jobs:
           CRON: ${{ github.event.schedule }}
           MESSAGE: ${{ github.event.head_commit.message }}
           MANUAL_GENDER: ${{ inputs.gender }}
+          SLOT_DATE: ${{ inputs.slot_date }}
+          PROBE: ${{ inputs.probe }}
         run: |
           set -eu
           echo "ready=false" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = push ] && [ "$MESSAGE" != "Recover missed December 16 female YouTube slot" ]; then exit 0; fi
+          if [ "$PROBE" = true ] || [ "$EVENT" = push ]; then exit 0; fi
           DAY=$(TZ=Asia/Seoul date +%F)
           HOUR=$(TZ=Asia/Seoul date +%H)
+          if [[ -n "$SLOT_DATE" && "$SLOT_DATE" != "$DAY" ]]; then echo "Expired dated dispatch"; exit 1; fi
           if [[ "$DAY" < "2026-12-16" ]]; then exit 0; fi
           if [[ "$EVENT" == push ]]; then
             [[ "$DAY" == "2026-12-16" && "$HOUR" == 22 ]] || exit 1
@@ -56,7 +68,7 @@ jobs:
           echo "id=$DAY-$gender" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ba91ea02b385cb57fb23525d1ad1d342f73e0fdd
+          ref: a1ee45050fb2f0ffe4779cc9c6b6b42e488f2e46
           persist-credentials: false
       - name: Verify dedicated KPOP YouTube channel
         env:
