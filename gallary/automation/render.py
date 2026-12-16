@@ -122,7 +122,8 @@ def profile_pages(m):
     k=m.get("korean_name","").strip()
     if k and k.casefold()!=m["idol"].casefold():facts.append("Korean name: "+k)
     facts.append("Born: "+m["birth_date"])
-    facts.extend("• "+x for x in m["features"])
+    from profile_facts import usable
+    facts.extend("• "+x for x in m["features"] if usable(x))
     lines=[]
     for item in facts:lines.extend(wrap(probe,item,f,890))
     return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
@@ -137,7 +138,7 @@ def profile_frame(pic,full_text,visible,page,total,theme=None):
     im.paste(portrait,((W-portrait.width)//2,0))
     d=ImageDraw.Draw(im)
     d.rectangle((0,1030,W,H),fill=t["background"])
-    d.text((88,1070),"IDOL PROFILE",font=font(49),fill=t["accent"])
+    d.text((88,1070),"IDOL PROFILE & FUN FACTS",font=font(43),fill=t["accent"])
     d.text((990,1080),f"{page}/{total}",font=font(30),fill=t["text"],anchor="ra")
     d.text((88,1138),"AI-recreated portrait",font=font(29,False),fill=t["muted"])
     remaining=visible

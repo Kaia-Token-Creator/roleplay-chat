@@ -38,7 +38,8 @@ def load_roster(path,day):
             if row.get("trend_date") and not 0 <= (day-dt.date.fromisoformat(row["trend_date"])).days <= 2:continue
             row={**row,"reference":str((path.parent/row["reference"]).resolve())}
             # Validate one temporary manifest before entering the selection pool.
-            validate({**row,"id":"preflight","concept":"knight","title":"Preflight","tags":["KPOP"]})
+            # Placeholder is validation-only; actual manifest must use researched facts.
+            validate({**row,"features":row.get("features") or ["Preflight validation only"],"id":"preflight","concept":"knight","title":"Preflight","tags":["KPOP"]})
             eligible.append(row)
         except (KeyError,ValueError,TypeError,OverflowError):continue
     return eligible
@@ -49,7 +50,8 @@ def manifest(row,day,gender,concept):
     if korean and korean.casefold()!=name.casefold():name+=" ("+korean+")"
     m["title"]=m["group_name"]+" "+name+": What if "+m["idol"]+" were "+concept_phrase(m)+"? + Idol Profile"
     m["tags"]=list(dict.fromkeys([m["idol"],m["group_name"],concept,concept_phrase(m),"KPOP","AI fan art","What If",gender]+([korean] if korean else [])))
-    return validate(m)
+    from profile_facts import research
+    return validate(research(m))
 
 def selection_weight(row):
     from international_trends import weight
@@ -75,7 +77,13 @@ def plan(roster,ledger,gender,day=None):
         preferred=[x for x in candidates if x[0]["id"] not in recent]
         if preferred:candidates=preferred
         rng=random.SystemRandom()
-        row,choices=rng.choices(candidates,weights=[selection_weight(x[0]) for x in candidates],k=1)[0]
-        m=manifest(row,day,gender,rng.choice(choices))
-        db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",(day.isoformat(),gender,row["id"],m["concept"],json.dumps(m,ensure_ascii=False)))
-        return m
+        while candidates:
+            row,choices=rng.choices(candidates,weights=[selection_weight(x[0]) for x in candidates],k=1)[0]
+            try:m=manifest(row,day,gender,rng.choice(choices))
+            except (RuntimeError,ValueError,OSError,KeyError) as e:
+                print("Skipping candidate with insufficient profile facts:",row["idol"],type(e).__name__,flush=True)
+                candidates=[x for x in candidates if x[0]["id"]!=row["id"]]
+                continue
+            db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",(day.isoformat(),gender,row["id"],m["concept"],json.dumps(m,ensure_ascii=False)))
+            return m
+        raise RuntimeError("No candidate has enough sourced fan facts")

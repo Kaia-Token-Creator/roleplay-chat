@@ -13,6 +13,7 @@ from select_idol import selection_weight
 from render import render
 from gallery_report import send
 from refresh_trends import atomic
+from profile_facts import research
 
 SLOT="2026-12-16-female"
 
@@ -32,7 +33,8 @@ def main():
             if not choices:raise SystemExit("No current female source candidate")
             row=random.SystemRandom().choices(choices,weights=[selection_weight(c) for c in choices],k=1)[0]
             m={**row,"id":SLOT,"private_preview":True,"concept":"gender swap","title":row["group_name"]+" "+row["idol"]+": What if "+row["idol"]+" were a man? + Idol Profile",
-                "tags":[row["idol"],row["group_name"],"KPOP","AI fan art","gender swap"],"features":["K-pop performer","Group listed in Wikidata: "+row["group_name"]]}
+                "tags":[row["idol"],row["group_name"],"KPOP","AI fan art","gender swap"]}
+            m=research(m)
             validate(m);atomic(mf,m)
         print("Selected private preview:",m["idol"],m["group_name"],m["concept"],flush=True)
         if not a.execute:return
