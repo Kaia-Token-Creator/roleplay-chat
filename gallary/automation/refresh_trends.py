@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from collect_candidates import collect
+from auto_reference import shortlist
 
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -41,6 +42,9 @@ def main():
     data=collect(day,40,20)
     atomic(state/"snapshots"/(day.isoformat()+".json"),data)
     atomic(state/"candidates.json",data)
+    references=shortlist(data,state)
+    atomic(state/"auto-reference-roster.json",references)
+    print("Automatically sourced licensed reference photos:",len(references),flush=True)
     approved=state/"approved-roster.json"
     eligible=overlay(json.loads(approved.read_text()),data,day) if approved.exists() else []
     atomic(state/"current-roster.json",eligible)
@@ -49,7 +53,7 @@ def main():
         try:expired=(day-dt.date.fromisoformat(path.stem)).days>90
         except ValueError:continue
         if expired:path.unlink()
-    summary={"date":day.isoformat(),"candidate_count":len(data),"approved_matches":len(eligible),"male":sum(c["gender"]=="male" for c in data),"female":sum(c["gender"]=="female" for c in data)}
+    summary={"date":day.isoformat(),"candidate_count":len(data),"approved_matches":len(eligible),"auto_reference_count":len(references),"male":sum(c["gender"]=="male" for c in data),"female":sum(c["gender"]=="female" for c in data)}
     atomic(state/"discovery-status.json",summary)
     print(json.dumps(summary))
 if __name__=="__main__":main()

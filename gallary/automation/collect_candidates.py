@@ -96,13 +96,13 @@ def normalize(row,day):
         "reference_approved":False,"distribution_approved":False,"review_status":"pending_activity_and_rights_review"}
 
 def license_info(name):
-    url="https://commons.wikimedia.org/w/api.php?"+urlencode({"action":"query","titles":"File:"+name,"prop":"imageinfo","iiprop":"url|extmetadata","format":"json","formatversion":"2"})
+    url="https://commons.wikimedia.org/w/api.php?"+urlencode({"action":"query","titles":"File:"+name,"prop":"imageinfo","iiprop":"url|extmetadata|mime|size","iiurlwidth":"1200","format":"json","formatversion":"2"})
     pages=request_json(url,25).get("query",{}).get("pages",[])
     info=next((p["imageinfo"][0] for p in pages if p.get("imageinfo")),None)
     if not info:return {}
     meta=info.get("extmetadata",{})
     fields=("LicenseShortName","LicenseUrl","Artist","Credit","AttributionRequired","Restrictions")
-    return {"file_page":info.get("descriptionurl"),"license_metadata":{k:meta.get(k,{}).get("value") for k in fields}}
+    return {"file_page":info.get("descriptionurl"),"reference_url":info.get("thumburl") or info.get("url"),"license_metadata":{k:meta.get(k,{}).get("value") for k in fields}}
 
 def collect(day,limit=40,license_limit=20):
     rows=discover(day);pool={};groups={}
