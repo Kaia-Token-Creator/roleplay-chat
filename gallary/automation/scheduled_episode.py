@@ -152,6 +152,9 @@ def main():
     episode=state/"episodes"/slot;episode.mkdir(parents=True,exist_ok=True)
     with (state/"scheduled.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if (episode/"published.json").exists():
+            print("Slot already completed; no duplicate publication",flush=True)
+            return
         if not health().get("paidGenerationEnabled"):raise RuntimeError("Production bridge disabled")
         m=reserve(state,a.gender,day)
         print("Reserved:",m["id"],m["idol"],m["concept"],flush=True)
@@ -181,6 +184,7 @@ def main():
             run([sys.executable,str(ROOT/"publish.py"),str(episode),"--approved"],check=True)
             stage_youtube(episode,m)
             instagram_publish(episode,m)
+            atomic(episode/"published.json",{"id":slot,"gallery":True,"reel":True,"story":True})
             report("published")
             print("Gallery, Reel, Story published; YouTube released to channel workflow",flush=True)
         except Exception as e:
