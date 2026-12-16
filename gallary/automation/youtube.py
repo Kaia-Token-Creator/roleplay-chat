@@ -35,7 +35,9 @@ def service():
     return build("youtube","v3",credentials=Credentials(token=token),cache_discovery=False),scopes
 
 def verify_channel(api):
-    expected=os.environ.get("KPOP_YOUTUBE_CHANNEL_ID","")
+    expected=json.loads(Path(__file__).with_name("settings.json").read_text())["publish"]["youtube"]["channelId"]
+    if os.environ.get("KPOP_YOUTUBE_CHANNEL_ID",expected)!=expected:
+        raise SystemExit("Channel configuration mismatch")
     if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}",expected):
         raise SystemExit("Set KPOP_YOUTUBE_CHANNEL_ID to the new channel's actual ID before uploading")
     result=api.channels().list(part="id,snippet",mine=True).execute(num_retries=0)

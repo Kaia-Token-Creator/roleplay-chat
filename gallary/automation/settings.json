@@ -72,7 +72,8 @@
       "containsSyntheticMedia": true,
       "thumbnail": "first_frame_after_processing",
       "credentialPrefix": "KPOP_YOUTUBE_",
-      "automaticEnabled": false
+      "automaticEnabled": false,
+      "channelId": "UC0igObQWarwYlJuPTj3NFrw"
     },
     "instagram": "reuse_existing_roleplay_chat_credentials",
     "gallery": "gallary.roleplay-chat.com",
