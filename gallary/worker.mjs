@@ -6,8 +6,8 @@ const base='https://gallary.roleplay-chat.com';
 const xml=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
 const queryRows="SELECT i.id,i.kind,i.position,e.title,e.id AS episode_id,e.idol,e.group_name,e.concept,e.tags,e.created_at FROM images i JOIN episodes e ON e.id=i.episode_id";
 function publicRow(r){return {...r,tags:JSON.parse(r.tags),image:'/media/'+r.id,thumbnail:'/media/'+r.id+'?thumb=1',download:'/media/'+r.id+'?download=1'}}
-function hasToken(req,secret){
- const a=req.headers.get('Authorization')||'',b=typeof secret==='string'&&secret.length>=32?'Bearer '+secret:'';
+function hasToken(req,secret,minLength=32){
+ const a=req.headers.get('Authorization')||'',b=typeof secret==='string'&&secret.length>=minLength?'Bearer '+secret:'';
  if(!b||a.length!==b.length)return false;
  let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;
 }
@@ -36,8 +36,8 @@ async function report(req,env){
  return json({ok:true});
 }
 async function adminStatus(req,env){
- if(typeof env.ADMIN_TOKEN!=='string'||env.ADMIN_TOKEN.length<32)return json({error:'Administrator authentication required'},401);
- if(!hasToken(req,env.ADMIN_TOKEN))return json({error:'Administrator authentication required'},401);
+ if(typeof env.ADMIN_TOKEN!=='string'||env.ADMIN_TOKEN.length<8)return json({error:'Administrator authentication required'},401);
+ if(!hasToken(req,env.ADMIN_TOKEN,8))return json({error:'Administrator authentication required'},401);
  await statusTable(env);
  const [episodes,images,reports,recent]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS count FROM episodes").first(),
@@ -79,7 +79,7 @@ export default {async fetch(req,env){
   if(p==='/api/admin/ingest-health'&&req.method==='GET'){
    if(!authorized(req,env))return json({error:'Unauthorized'},401);
    await env.DB.prepare('SELECT COUNT(*) AS count FROM episodes').first();
-   return json({ok:true,db:!!env.DB,images:!!env.IMAGES,adminConfigured:typeof env.ADMIN_TOKEN==='string'&&env.ADMIN_TOKEN.length>=32});
+   return json({ok:true,db:!!env.DB,images:!!env.IMAGES,adminConfigured:typeof env.ADMIN_TOKEN==='string'&&env.ADMIN_TOKEN.length>=8});
   }
   if(p==='/api/admin/report'&&req.method==='POST')return await report(req,env);
   if(p==='/api/admin/status'&&req.method==='GET')return await adminStatus(req,env);
