@@ -1,0 +1,39 @@
+name: KPOP one-time private upload test
+on:
+  push:
+    branches: [feature/kpop-whatif-gallary]
+    paths: ['.github/workflows/kpop-private-upload-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kpop-private-technical-test
+  cancel-in-progress: false
+jobs:
+  private-test:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python3 -m pip install 'Pillow>=11,<13' 'google-api-python-client>=2.150,<3' 'google-auth>=2.35,<3'
+      - name: Render synthetic technical fixture without paid APIs
+        run: python3 gallary/automation/private_fixture.py "$RUNNER_TEMP/kpop-private-test"
+      - name: Upload only to verified KPOP channel as private
+        env:
+          KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
+          KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
+          KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          python3 gallary/automation/youtube.py --episode "$RUNNER_TEMP/kpop-private-test" --approved --privacy private
+      - name: Preserve test ID and state even if thumbnail step fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kpop-private-test-state
+          path: ${{ runner.temp }}/kpop-private-test/youtube.json
+          retention-days: 7
+          if-no-files-found: ignore
