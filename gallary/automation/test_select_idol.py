@@ -2,7 +2,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from select_idol import plan, now_date
+from select_idol import plan, now_date, selection_weight
+from refresh_trends import overlay
 
 class RosterTests(unittest.TestCase):
     def test_idempotent_gender_slots_and_rights(self):
@@ -14,6 +15,13 @@ class RosterTests(unittest.TestCase):
             m=plan(roster,db,"male");self.assertEqual(m["idol"],"Test M")
             self.assertEqual(m,plan(roster,db,"male"))
             self.assertEqual(plan(roster,db,"female")["idol"],"Test F")
+    def test_trend_and_permission_overlay(self):
+        self.assertGreater(selection_weight({"group_rank":3,"group_growth_7d":2}),selection_weight({"group_rank":3,"group_growth_7d":0}))
+        row={"id":"Q1","group_id":"Q2","birth_date":"2000-01-01","gender":"male","active":True,"reference_approved":True,"distribution_approved":True,"reference":"ref.jpg","rights_reference":"test"}
+        c={**row,"group_rank":2,"group_views_30d":100,"group_views_7d":50,"group_views_previous_7d":25,"group_growth_7d":1,"popularity_source":"fixture","trend_date":now_date().isoformat()}
+        self.assertEqual(overlay([row],[c],now_date())[0]["group_rank"],2)
+        self.assertEqual(overlay([{**row,"distribution_approved":False}],[c],now_date()),[])
+        self.assertEqual(overlay([row],[{**c,"group_id":"Q3"}],now_date()),[])
     def test_no_approved_roster(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d);r=p/"roster.json";r.write_text("[]")

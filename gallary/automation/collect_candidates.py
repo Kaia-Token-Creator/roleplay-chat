@@ -21,7 +21,7 @@ QUERY="""SELECT DISTINCT ?person ?personLabel ?group ?groupLabel ?birth ?sex ?ar
   ?article schema:about ?person; schema:isPartOf <https://en.wikipedia.org/> .
   ?groupArticle schema:about ?group; schema:isPartOf <https://en.wikipedia.org/> .
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} ORDER BY ?group ?person LIMIT 300"""
+} ORDER BY ?group ?person LIMIT 300 OFFSET {offset}"""
 
 def request_json(url,timeout=75):
     with urlopen(Request(url,headers={"User-Agent":UA,"Accept":"application/json"}),timeout=timeout) as r:
@@ -32,9 +32,18 @@ def age_cutoff(day):
     except ValueError:return day.replace(year=day.year-19,day=28)
 
 def discover(day):
-    query=QUERY.replace("{cutoff}",age_cutoff(day).isoformat())
-    url="https://query.wikidata.org/sparql?"+urlencode({"query":query,"format":"json"})
-    return request_json(url)["results"]["bindings"]
+    # Always sample the first page plus a rotating next page. No permanently fixed roster.
+    offset=300*(1+day.toordinal()%5)
+    rows=[]
+    for start in (0,offset):
+        query=QUERY.replace("{cutoff}",age_cutoff(day).isoformat()).replace("{offset}",str(start))
+        url="https://query.wikidata.org/sparql?"+urlencode({"query":query,"format":"json"})
+        try:rows.extend(request_json(url)["results"]["bindings"])
+        except (HTTPError,URLError,TimeoutError):
+            if start==0:raise
+            print("Additional discovery page unavailable; retry next refresh")
+        time.sleep(.2)
+    return rows
 
 def value(row,key):
     return row.get(key,{}).get("value","")
@@ -58,8 +67,15 @@ def views(article,day):
     url=view_url(article,day)
     data=request_json(url,25)
     items=data.get("items",[])
-    if len(items)<25:raise ValueError("Insufficient pageview coverage")
-    return sum(int(i["views"]) for i in items),url
+    if len(items)<28:raise ValueError("Insufficient pageview coverage")
+    byday={str(i["timestamp"])[:8]:int(i["views"]) for i in items}
+    end=day-dt.timedelta(days=2)
+    recent=[byday.get((end-dt.timedelta(days=n)).strftime("%Y%m%d")) for n in range(14)]
+    if any(v is None for v in recent):raise ValueError("Missing recent trend days")
+    last7=sum(recent[:7]);prior7=sum(recent[7:])
+    # Smoothed and bounded trend multiplier, avoiding tiny-baseline spikes.
+    growth=max(-1.,min(3.,(last7-prior7)/(prior7+100)))
+    return sum(byday.values()),url,last7,prior7,growth
 
 def normalize(row,day):
     born=dt.date.fromisoformat(value(row,"birth")[:10])
@@ -99,12 +115,17 @@ def collect(day,limit=40,license_limit=20):
     # Bound API use. Group selection is by candidate coverage, not a fabricated rank.
     counts={g:sum(c["group_id"]==g for c in pool.values()) for g in groups}
     scores={}
-    for g in sorted(groups,key=lambda g:(-counts[g],g))[:limit]:
+    ordered=sorted(groups,key=lambda g:(-counts[g],g))
+    anchor=ordered[:limit//2]
+    rest=ordered[limit//2:]
+    start=(day.toordinal()*max(1,limit-len(anchor)))%max(1,len(rest))
+    chosen=anchor+(rest[start:]+rest[:start])[:limit-len(anchor)]
+    for g in chosen:
         try:scores[g]=views(groups[g],day)
         except (HTTPError,URLError,TimeoutError,ValueError):continue
         time.sleep(.2)
     ranks={g:i+1 for i,g in enumerate(sorted(scores,key=lambda g:(-scores[g][0],g)))}
-    candidates=[{**c,"group_rank":ranks[c["group_id"]],"group_views_30d":scores[c["group_id"]][0],"popularity_source":scores[c["group_id"]][1]} for c in pool.values() if c["group_id"] in ranks]
+    candidates=[{**c,"group_rank":ranks[c["group_id"]],"group_views_30d":scores[c["group_id"]][0],"popularity_source":scores[c["group_id"]][1],"group_views_7d":scores[c["group_id"]][2],"group_views_previous_7d":scores[c["group_id"]][3],"group_growth_7d":scores[c["group_id"]][4],"trend_date":day.isoformat()} for c in pool.values() if c["group_id"] in ranks]
     candidates.sort(key=lambda c:(c["group_rank"],c["idol"]))
     for c in candidates[:license_limit]:
         try:c.update(license_info(c["commons_filename"]))
