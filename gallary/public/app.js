@@ -5,7 +5,7 @@ $('share').onclick=()=>share(location.origin,'K-POP WHAT IF');$('menu-button').o
 const icons={download:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>',share:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 3.9m0-10.8-6.8 3.9"/></svg>'};
 function photoControls(item){
  const fragment=document.createDocumentFragment(),chat=document.createElement('a'),actions=document.createElement('div'),download=document.createElement('a'),s=document.createElement('button');
- chat.className='chat-link';chat.href='https://roleplay-chat.com';chat.target='_blank';chat.rel='noopener noreferrer';chat.textContent='Roleplay-chat하기';chat.setAttribute('aria-label','Roleplay-chat하기 · Start Roleplay Chat');
+ chat.className='chat-link';chat.href='https://roleplay-chat.com';chat.target='_blank';chat.rel='noopener noreferrer';chat.textContent='Start Roleplay Chat';chat.setAttribute('aria-label','Start Roleplay Chat');
  actions.className='photo-actions';
  download.className='photo-icon';download.href=item.download;download.download='';download.title='Download photo';download.setAttribute('aria-label','Download photo');download.innerHTML=icons.download;
  s.className='photo-icon';s.type='button';s.title='Share photo';s.setAttribute('aria-label','Share photo');s.innerHTML=icons.share;s.onclick=()=>share(location.origin+'/image/'+item.id,item.title);
