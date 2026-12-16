@@ -66,7 +66,14 @@
     "profileImagePosition": 0
   },
   "publish": {
-    "youtube": "new_channel_credentials_required",
+    "youtube": {
+      "categoryId": "24",
+      "defaultPrivacy": "private",
+      "containsSyntheticMedia": true,
+      "thumbnail": "first_frame_after_processing",
+      "credentialPrefix": "KPOP_YOUTUBE_",
+      "automaticEnabled": false
+    },
     "instagram": "reuse_existing_roleplay_chat_credentials",
     "gallery": "gallary.roleplay-chat.com",
     "galleryImagePositions": [
