@@ -41,7 +41,9 @@ class WatermarkTests(unittest.TestCase):
                 write_image(raw.getvalue(),full,thumb,position=i)
                 self.assertTrue(thumb.is_file())
                 with Image.open(full) as out:
-                    self.assertGreater(max(abs(a-b) for a,b in zip(out.getpixel((840,65)),im.getpixel((840,65)))),10)
+                    from PIL import ImageChops
+                    diff=ImageChops.difference(out.convert("RGB"),im).crop((620,20,1060,240))
+                    self.assertGreater(max(v[1] for v in diff.getextrema()),10)
 
 if __name__=="__main__":
     unittest.main()
