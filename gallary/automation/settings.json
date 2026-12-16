@@ -21,7 +21,14 @@
       1080,
       1920
     ],
-    "maxAttemptsPerImage": 1
+    "maxAttemptsPerImage": 1,
+    "watermark": {
+      "asset": "assets/roleplay-watermark.png",
+      "position": "bottom_left",
+      "widthFraction": 0.25,
+      "marginFraction": 0.03,
+      "opacity": 0.95
+    }
   },
   "concepts": [
     "gender swap",

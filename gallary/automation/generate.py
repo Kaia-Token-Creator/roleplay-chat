@@ -61,6 +61,8 @@ def write_image(raw, full, thumb):
         if im.width * 16 != im.height * 9:
             raise ValueError("Image API did not return requested 9:16 aspect ratio")
         pic = ImageOps.exif_transpose(im).convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
+        from watermark import apply_watermark
+        pic = apply_watermark(pic, SETTINGS["image"]["watermark"], ROOT)
         pic.save(full, "WEBP", quality=90)
         pic.thumbnail((270,480),Image.Resampling.LANCZOS)
         pic.save(thumb,"WEBP",quality=80)
