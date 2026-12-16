@@ -7,6 +7,9 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 
 BASE="https://stateswar.com/api/shorts/render/kpop/"
+class RetryableImageError(RuntimeError):
+    pass
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise RuntimeError("Unexpected bridge redirect")
@@ -21,7 +24,7 @@ def health():
     req=Request(BASE+"health",headers={"Authorization":"Bearer "+token()})
     with OPENER.open(req,timeout=25) as r:
         data=json.load(r)
-    if not data.get("ok") or data.get("version")!=1:raise RuntimeError("Unexpected KPOP bridge health")
+    if not data.get("ok") or data.get("version")!=2 or data.get("maxAttemptsPerImage")!=3 or data.get("maxAttemptsPerDay")!=24:raise RuntimeError("Unexpected KPOP bridge health")
     return data
 
 def image(m,position,reference,ext):
@@ -38,6 +41,10 @@ def image(m,position,reference,ext):
             if r.headers.get_content_type()!="image/webp":raise RuntimeError("Unexpected bridge media type")
             out=r.read(18_000_001)
     except HTTPError as e:
-        raise RuntimeError("Image bridge HTTP "+str(e.code)+"; inspect reservation before any retry") from None
+        try:detail=json.loads(e.read(4096))
+        except (ValueError,OSError):detail={}
+        if e.code==502 and detail.get("retryable") is True:
+            raise RetryableImageError("Temporary image generation failure (attempt "+str(detail.get("attempt"))+")") from None
+        raise RuntimeError("Image bridge HTTP "+str(e.code)+"; automatic retry unavailable") from None
     if len(out)>18_000_000 or len(out)<16 or out[:4]!=b"RIFF" or out[8:12]!=b"WEBP":raise RuntimeError("Invalid bridge image response")
     return out

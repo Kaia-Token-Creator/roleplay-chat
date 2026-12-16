@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -71,15 +72,24 @@ def write_image(raw, full, thumb, *, position):
         else:
             thumb.unlink(missing_ok=True)
 
+def retry_worker_image(call,retryable_error,sleep=time.sleep):
+    limit=SETTINGS["image"]["maxAttemptsPerImage"]
+    for attempt in range(1,limit+1):
+        try:return call()
+        except retryable_error:
+            if attempt==limit:raise
+            print("Retrying failed image only:",attempt+1,"/",limit,flush=True)
+            sleep(5*attempt)
+
 def generate(m, out, execute):
     p = prompts(m)
     if not execute:
-        print(json.dumps({"id": m["id"], "model": SETTINGS["image"]["model"], "quality":"medium", "requests":len(p), "api_size":"1152x2048", "output_size":SIZE}, indent=2))
+        print(json.dumps({"id": m["id"], "model": SETTINGS["image"]["model"], "quality":"medium", "requests":len(p),"max_attempts":len(p)*SETTINGS["image"]["maxAttemptsPerImage"], "api_size":"1152x2048", "output_size":SIZE}, indent=2))
         return
     backend=os.environ.get("KPOP_IMAGE_BACKEND","worker")
     if backend not in ("worker","direct"):raise ValueError("Unsupported image backend")
     if backend=="worker":
-        from worker_image import health,image as worker_image
+        from worker_image import health,image as worker_image,RetryableImageError
         h=health()
         if not h.get("paidGenerationEnabled") or h.get("model")!=SETTINGS["image"]["model"]:
             raise RuntimeError("Worker generation not enabled or model mismatch; no paid request made")
@@ -110,11 +120,12 @@ def generate(m, out, execute):
                 if i == 0 and prev.get("watermarked") is not False:
                     raise RuntimeError("Legacy profile may contain a watermark; replace with a clean video-only profile before continuing")
                 continue
-            raise RuntimeError("Previous image request is incomplete; inspect billing and output before manually resetting it")
+            if backend!="worker":raise RuntimeError("Previous direct image request is incomplete; inspect billing and output before manually resetting it")
+            # Worker decides whether a pending request is cached, retryable, or ambiguous.
         state["usage"][str(i)]={"status":"requested"}
         save()
         if backend=="worker":
-            raw=worker_image(m,i,ref,ext)
+            raw=retry_worker_image(lambda:worker_image(m,i,ref,ext),RetryableImageError)
             usage=None # Worker stores API usage in its private R2 object metadata.
         else:
             result=client.images.edit(model=SETTINGS["image"]["model"],image=("original."+ext,ref,"image/"+("jpeg" if ext=="jpg" else ext)),prompt=prompt,quality="medium",size="1152x2048",n=1,output_format="webp")
@@ -132,7 +143,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("manifest",type=Path)
     parser.add_argument("--output",type=Path,required=True)
-    parser.add_argument("--execute",action="store_true",help="Explicitly allow four paid image requests")
+    parser.add_argument("--execute",action="store_true",help="Explicitly allow four final images; Worker permits up to twelve attempts per slot")
     a=parser.parse_args()
     m=validate(json.loads(a.manifest.read_text()))
     generate(m,a.output/m["id"],a.execute)
