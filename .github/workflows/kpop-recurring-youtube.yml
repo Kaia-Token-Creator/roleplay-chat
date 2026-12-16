@@ -28,17 +28,18 @@ jobs:
           if [ "$EVENT" != schedule ]; then exit 0; fi
           DAY=$(TZ=Asia/Seoul date +%F)
           HOUR=$(TZ=Asia/Seoul date +%H)
-          if [[ "$DAY" < "2026-12-17" ]]; then exit 0; fi
+          if [[ "$DAY" < "2026-12-16" ]]; then exit 0; fi
           case "$CRON" in
             '0 0 * * *') gender=male; [[ "$HOUR" == 09 || "$HOUR" == 10 ]] || exit 1 ;;
             '0 12 * * *') gender=female; [[ "$HOUR" == 21 || "$HOUR" == 22 ]] || exit 1 ;;
             *) exit 1 ;;
           esac
+          if [[ "$DAY" == "2026-12-16" && "$gender" == male ]]; then exit 0; fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "id=$DAY-$gender" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: 29ba6a05611bcd756ec6b4f32275b8f0b6e5b272
+          ref: ba91ea02b385cb57fb23525d1ad1d342f73e0fdd
           persist-credentials: false
       - name: Verify dedicated KPOP YouTube channel
         env:
