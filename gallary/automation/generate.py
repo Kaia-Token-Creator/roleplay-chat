@@ -27,8 +27,9 @@ def validate(m):
         raise ValueError("Only verified adult performers are eligible")
     if m["gender"] not in ("male", "female") or m["concept"] not in SETTINGS["concepts"]:
         raise ValueError("Unsupported gender or concept")
-    if m.get("distribution_approved") is not True or m.get("reference_approved") is not True:
-        raise ValueError("Reference editing and commercial download rights must be documented")
+    preview=m.get("private_preview") is True and m.get("distribution_approved") is False and m.get("reference_review")=="automatic_source_license_filter"
+    if m.get("reference_approved") is not True or (m.get("distribution_approved") is not True and not preview):
+        raise ValueError("Reference editing and commercial download rights must be documented for publication")
     if not isinstance(m.get("tags"), list) or len(m["tags"]) > 30 or any(not isinstance(t,str) or not t.strip() or len(t)>80 for t in m["tags"]):
         raise ValueError("Invalid tags")
     if not isinstance(m.get("features"), list) or not m["features"] or any(not isinstance(t,str) or not t.strip() for t in m["features"]):
@@ -91,9 +92,11 @@ def generate(m, out, execute):
     if backend=="worker":
         from worker_image import health,image as worker_image,RetryableImageError
         h=health()
-        if not h.get("paidGenerationEnabled") or h.get("model")!=SETTINGS["image"]["model"]:
+        allowed=h.get("paidGenerationEnabled") if not m.get("private_preview") else h.get("privatePreviewSlot")==m["id"]
+        if not allowed or h.get("model")!=SETTINGS["image"]["model"]:
             raise RuntimeError("Worker generation not enabled or model mismatch; no paid request made")
     else:
+        if m.get("private_preview"):raise RuntimeError("Private preview must use scoped Worker")
         from openai import OpenAI
     out.mkdir(parents=True,exist_ok=True)
     ref = Path(m["reference"]).read_bytes()
@@ -136,6 +139,8 @@ def generate(m, out, execute):
         save()
     metadata={k:m[k] for k in ("id","idol","group_name","gender","birth_date","features","profile_source","concept","title","tags","rights_reference","distribution_approved")}
     metadata["korean_name"]=m.get("korean_name","")
+    for k in ("private_preview","source_credit","source_license","source_license_url","source_url"):
+        if k in m:metadata[k]=m[k]
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2))
     print("Four generated images ready for quality and rights review; no upload performed.")
 
