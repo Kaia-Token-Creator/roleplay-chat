@@ -1,4 +1,4 @@
-"""Daily read-only candidate discovery with atomic snapshots and approved roster trend overlay."""
+"""Weekly read-only candidate discovery with atomic snapshots and approved roster trend overlay."""
 import argparse
 import datetime as dt
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from collect_candidates import collect
 from auto_reference import shortlist
+SETTINGS=json.loads(Path(__file__).with_name("settings.json").read_text())
 
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -42,7 +43,7 @@ def main():
     data=collect(day,40,20)
     atomic(state/"snapshots"/(day.isoformat()+".json"),data)
     atomic(state/"candidates.json",data)
-    references=shortlist(data,state)
+    references=shortlist(data,state,per_gender=SETTINGS["discovery"]["referenceTargetPerGender"],max_checks=SETTINGS["discovery"]["maxReferenceChecksPerGender"])
     atomic(state/"auto-reference-roster.json",references)
     print("Automatically sourced licensed reference photos:",len(references),flush=True)
     approved=state/"approved-roster.json"

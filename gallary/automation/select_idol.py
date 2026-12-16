@@ -24,6 +24,10 @@ def connect(path):
     db.commit()
     return db
 
+def trend_is_fresh(row,day):
+    stamp=row.get("trend_date")
+    return bool(stamp) and 0 <= (day-dt.date.fromisoformat(stamp)).days <= SETTINGS["discovery"]["maxSnapshotAgeDays"]
+
 def load_roster(path,day):
     data=json.loads(path.read_text())
     if not isinstance(data,list):raise ValueError("Roster must be a JSON array")
@@ -36,7 +40,7 @@ def load_roster(path,day):
             if not 0 <= (day-dt.date.fromisoformat(row["verified_date"])).days <= 35:continue
             rank=float(row["group_rank"])
             if rank<1 or not math.isfinite(rank):continue
-            if row.get("trend_date") and not 0 <= (day-dt.date.fromisoformat(row["trend_date"])).days <= 2:continue
+            if not trend_is_fresh(row,day):continue
             row={**row,"reference":str((path.parent/row["reference"]).resolve())}
             # Validate one temporary manifest before entering the selection pool.
             # Placeholder is validation-only; actual manifest must use researched facts.

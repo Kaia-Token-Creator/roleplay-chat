@@ -155,5 +155,15 @@
     "adultOnly": false,
     "sourcePermissionRequired": true,
     "downloadPermissionRequired": true
+  },
+  "discovery": {
+    "schedule": "weekly",
+    "weekday": "Monday",
+    "time": "06:00",
+    "timezone": "Asia/Seoul",
+    "maxSnapshotAgeDays": 7,
+    "referenceTargetPerGender": 8,
+    "maxReferenceChecksPerGender": 35,
+    "refreshPerEpisode": false
   }
 }
