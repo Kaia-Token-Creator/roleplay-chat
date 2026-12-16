@@ -1,24 +1,25 @@
 """Recurring public KPOP episodes on the existing private Vultr runner."""
-import argparse,datetime as dt,fcntl,hashlib,json,os,random,re,sys,time
+import argparse,datetime as dt,fcntl,hashlib,io,json,os,random,re,sys,time
 from pathlib import Path
 from subprocess import run
 from zoneinfo import ZoneInfo
 from urllib.request import Request,build_opener
 from PIL import Image
 from select_idol import connect,manifest,selection_weight,trend_is_fresh
-from generate import SETTINGS,generate,validate
+from generate import SETTINGS,generate,validate,write_image
 from age_style import eligible_concepts
-from render import render
+from render import render,episode_title
 from refresh_trends import atomic
 from gallery_auth import ingest_token
 from gallery_report import send
-from worker_image import NoRedirect,health
+from worker_image import NoRedirect,health,image as worker_image
 from instagram import publish as instagram_publish
 KST=ZoneInfo("Asia/Seoul")
 ROOT=Path(__file__).resolve().parent
 BASIS="owner_requested_public_fan_art_with_licensed_reference_not_subject_consent"
 BASE="https://gallary.roleplay-chat.com"
 FIRST_PUBLIC="2026-12-16-male"
+FIRST_FEMALE="2026-12-16-female"
 def member_key(row):
     # Stable Wikidata person ID, independent of stage-name or group-name changes.
     match=re.fullmatch(r"https://www.wikidata.org/wiki/(Q[1-9][0-9]*)",str(row.get("profile_source","")))
@@ -45,6 +46,41 @@ def available_pairs(rows,used,gender,day):
             if options:out.append((row,options));seen.add(key)
         except (KeyError,ValueError,TypeError):continue
     return out
+def preview_public_manifest(state):
+    folder=state/"private-previews"/FIRST_FEMALE
+    p=json.loads((folder/"manifest.json").read_text())
+    if p.get("id")!=FIRST_FEMALE or p.get("gender")!="female" or p.get("private_preview") is not True or p.get("distribution_approved") is not False:
+        raise RuntimeError("Unexpected original preview manifest")
+    validate(p)
+    usage=json.loads((folder/"generation.json").read_text())["usage"]
+    if any(usage.get(str(i),{}).get("status")!="done" for i in range(4)):
+        raise RuntimeError("Preview generation incomplete")
+    m={**p,"private_preview":False,"distribution_approved":True,"publication_basis":BASIS,"member_id":member_key(p)}
+    m["title"]=episode_title(m)
+    return p,validate(m)
+def reserve_first_female(db,state,used):
+    _,m=preview_public_manifest(state)
+    key=m["member_id"]
+    if (key,m["concept"]) in used:raise RuntimeError("Preview pair already used publicly")
+    db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",("2026-12-16","female",key,m["concept"],json.dumps(m,ensure_ascii=False)))
+    return m
+def reuse_preview(state,episode,m):
+    p,expected=preview_public_manifest(state)
+    if expected!=m:raise RuntimeError("Preview identity changed")
+    ref=Path(p["reference"]).read_bytes()
+    with Image.open(io.BytesIO(ref)) as im:
+        ext={"JPEG":"jpg","PNG":"png","WEBP":"webp"}[im.format]
+    usage={}
+    for i in range(4):
+        raw=worker_image(p,i,ref,ext,cached_only=True)
+        write_image(raw,episode/f"image{i}.webp",episode/f"thumb{i}.webp",position=i)
+        usage[str(i)]={"status":"done","watermarked":i in SETTINGS["image"]["watermark"]["positions"],"cached_preview":True}
+    atomic(episode/"generation.json",{"usage":usage,"cached_preview":True})
+    meta={k:m[k] for k in ("id","idol","group_name","gender","birth_date","features","profile_source","concept","title","tags","rights_reference","distribution_approved")}
+    for k in ("korean_name","private_preview","source_credit","source_license","source_license_url","source_url","feature_sources","publication_basis","member_id"):
+        if k in m:meta[k]=m[k]
+    atomic(episode/"metadata.json",meta)
+    print("Reused four private cached images with current watermark; zero new paid image requests",flush=True)
 def reserve(state,gender,day):
     ledger=state/"slots.sqlite3"
     with connect(ledger) as db:
@@ -54,6 +90,7 @@ def reserve(state,gender,day):
         if existing:return json.loads(existing[0])
         rows=json.loads((state/"auto-reference-roster.json").read_text())
         used=set(db.execute("SELECT idol_key,concept FROM slots").fetchall())
+        if day.isoformat()+"-"+gender==FIRST_FEMALE:return reserve_first_female(db,state,used)
         candidates=available_pairs(rows,used,gender,day)
         rng=random.SystemRandom()
         while candidates:
@@ -100,6 +137,9 @@ def main():
             db.execute("BEGIN IMMEDIATE");seed_first_public(db,state)
             used=set(db.execute("SELECT idol_key,concept FROM slots").fetchall())
             rows=json.loads((state/"auto-reference-roster.json").read_text())
+            if dt.datetime.now(KST).date().isoformat()=="2026-12-16":
+                _,preview=preview_public_manifest(state)
+                print("Today female preview verified:",preview["idol"],preview["concept"])
             for g in ("male","female"):
                 options=available_pairs(rows,used,g,dt.datetime.now(KST).date())
                 print("Cached eligible "+g+" members:",len(options),"unused pairs:",sum(len(cs) for _,cs in options))
@@ -125,7 +165,8 @@ def main():
         try:
             report("generating")
             if not (episode/"rendered.json").exists():
-                generate(validate(m),episode,True)
+                if slot==FIRST_FEMALE:reuse_preview(state,episode,m)
+                else:generate(validate(m),episode,True)
                 for i in range(4):
                     with Image.open(episode/f"image{i}.webp") as im:
                         if im.size!=(1080,1920):raise RuntimeError("Unexpected image size")

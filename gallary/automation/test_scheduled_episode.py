@@ -1,6 +1,6 @@
 import datetime as dt,json,tempfile,unittest
 from pathlib import Path
-from scheduled_episode import available_pairs,member_key,seed_first_public,schedule_slot
+from scheduled_episode import available_pairs,member_key,seed_first_public,schedule_slot,reserve_first_female
 from select_idol import connect
 from zoneinfo import ZoneInfo
 class ScheduledTests(unittest.TestCase):
@@ -28,3 +28,12 @@ class ScheduledTests(unittest.TestCase):
         day,target=schedule_slot("female",dt.datetime(2026,12,16,20,45,tzinfo=tz))
         self.assertEqual(target.hour,21)
         with self.assertRaises(RuntimeError):schedule_slot("male",dt.datetime(2026,12,16,20,45,tzinfo=tz))
+
+    def test_today_preview_reservation_only_once(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            state=Path(d)
+            m={"member_id":"Q2","concept":"gender swap","id":"2026-12-16-female"}
+            with connect(state/"db") as db, patch("scheduled_episode.preview_public_manifest",return_value=({},m)):
+                self.assertEqual(reserve_first_female(db,state,set()),m)
+                with self.assertRaises(RuntimeError):reserve_first_female(db,state,{("Q2","gender swap")})
