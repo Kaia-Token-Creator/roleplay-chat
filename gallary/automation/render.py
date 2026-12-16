@@ -123,7 +123,6 @@ def interstitial(m,number=None):
         centered(d,"Let's reimagine "+m["idol"]+" as "+concept_phrase(m)+"!",620,82,max_lines=5)
     else:
         d.text((540,950),str(number),font=font(420),fill=GOLD,anchor="mm",stroke_width=6,stroke_fill="#733c64")
-    centered(d,"K-POP WHAT IF?",260,60,PINK)
     centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,WHITE,max_lines=1)
     return im
 
@@ -137,7 +136,6 @@ def revealed(pic,i):
 def end_card():
     im=Image.new("RGB",(W,H),BG)
     d=ImageDraw.Draw(im)
-    centered(d,"K-POP WHAT IF?",330,80,PINK)
     centered(d,"Which version is your favorite?",560,73,max_lines=3)
     centered(d,"1, 2 or 3?",840,110,GOLD)
     centered(d,"LIKE  •  COMMENT",1080,56,max_lines=2)
