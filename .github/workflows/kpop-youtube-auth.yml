@@ -17,4 +17,34 @@ jobs:
           KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
           KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
           KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
-        run: python3 gallary/automation/youtube.py --check
+        run: |
+          python3 - <<'PY'
+          import sys, json, re
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+          sys.path.insert(0, "gallary/automation")
+          from youtube import refresh, UPLOAD_SCOPE, READ_SCOPE
+          token, scopes = refresh()
+          if not {UPLOAD_SCOPE, READ_SCOPE}.issubset(scopes):
+              raise SystemExit("Upload and readonly scopes are both required")
+          print("OAuth refresh succeeded; both required scopes present.")
+          try:
+              req = Request("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true", headers={"Authorization": "Bearer " + token})
+              with urlopen(req, timeout=30) as res:
+                  data = json.load(res)
+          except HTTPError as e:
+              raise SystemExit("Channel lookup failed: HTTP " + str(e.code)) from None
+          items = data.get("items", [])
+          if len(items) != 1:
+              raise SystemExit("Expected exactly one authorized channel")
+          channel = items[0]
+          title = channel["snippet"]["title"]
+          cid = channel["id"]
+          if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", cid):
+              raise SystemExit("Unexpected channel ID")
+          print("Authenticated channel title:", json.dumps(title, ensure_ascii=False))
+          print("Authenticated channel ID:", cid)
+          if not re.fullmatch(r"kpopstars?whatif|kpopwhatif", re.sub(r"[^a-z0-9]", "", title.lower())):
+              raise SystemExit("Channel name differs from the expected KPOP WHAT IF brand; review manually")
+          print("Channel name matches expected brand. No video uploaded.")
+          PY
