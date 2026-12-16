@@ -11,7 +11,7 @@ RULES=[
  ("talent",re.compile(r"\b(black belt|taekwondo|figure skat|gymnast|fluent|speaks|piano|violin|trained in|ballet|national team|competitive dancer|nickname|nicknamed)\b",re.I),8),
  ("show",re.compile(r"\b(survival show|reality (?:television|TV|competition)|competition show|contestant|final lineup)\b",re.I),7),
  ("music",re.compile(r"\b(solo debut|debuted as a solo|debut EP|lead single|title track|songwriting|co.wrote|wrote the lyrics|composed)\b",re.I),7),
- ("award",re.compile(r"\b(won|received|earned|peaked at|debuted at|reached)\b.{0,100}\b(award|Billboard|chart|[Nn]o\. ?[0-9]+|prize|medal)\b",re.I),8),
+ ("award",re.compile(r"\b(won|received|earned|peaked at|debuted at|reached)\b.{0,100}\b(awards?|Billboard|chart|[Nn]o\. ?[0-9]+|prize|medal|MAMA)\b",re.I),8),
  ("viral",re.compile(r"\b(went viral|became popular on social media|viral dance|dance challenge|trending)\b",re.I),8),
  ("career",re.compile(r"\b(trainee|trained for|pre.debut|debuted|collaborated|featured on)\b",re.I),4),
 ]

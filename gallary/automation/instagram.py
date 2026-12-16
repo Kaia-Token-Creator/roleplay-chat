@@ -28,13 +28,15 @@ def health():
 
 def publish(episode,manifest):
     h=health()
-    if h.get("publishingEnabled") is not True:raise RuntimeError("Instagram publishing not enabled")
+    if h.get("publishingEnabled") is not True and h.get("oneTimePublicSlot")!=manifest["id"]:raise RuntimeError("Instagram publishing not enabled")
     if manifest.get("distribution_approved") is not True or manifest.get("reference_approved") is not True:raise RuntimeError("Missing rights approval")
     meta=json.loads((episode/"metadata.json").read_text())
     if any(meta.get(k)!=manifest.get(k) for k in ("id","idol","group_name","concept","title")):raise RuntimeError("Episode differs from approved manifest")
     i=manifest["id"];prefix=i+"/"
     safe={k:manifest[k] for k in ("id","gender","birth_date","concept","rights_reference","reference_approved","distribution_approved","title")}
     safe["quality_approved"]=True
+    for k in ("source_credit","source_license","source_license_url","source_url","publication_basis"):
+        if k in manifest:safe[k]=manifest[k]
     request(prefix+"manifest","PUT",json.dumps(safe).encode(),"application/json")
     for kind,file,ctype in (("video","short.mp4","video/mp4"),("cover","thumbnail.jpg","image/jpeg")):
         request(prefix+kind,"PUT",(episode/file).read_bytes(),ctype)

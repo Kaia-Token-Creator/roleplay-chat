@@ -33,7 +33,7 @@ def image(m,position,reference,ext):
         raise ValueError("Invalid bridge slot")
     boundary=uuid.uuid4().hex
     safe={k:m[k] for k in ("id","idol","group_name","gender","birth_date","concept","rights_reference","reference_approved","distribution_approved")}
-    for k in ("private_preview","reference_review","source_credit","source_license","source_license_url","source_url"):
+    for k in ("private_preview","reference_review","source_credit","source_license","source_license_url","source_url","publication_basis"):
         if k in m:safe[k]=m[k]
     content_type={"jpg":"image/jpeg","png":"image/png","webp":"image/webp"}[ext]
     body=(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n'.encode()+json.dumps(safe).encode()+

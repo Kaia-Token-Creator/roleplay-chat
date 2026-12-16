@@ -87,6 +87,8 @@ def upload(episode,privacy):
         state={"status":"upload_requested","channel":expected,"privacy":privacy}
         save_state(statefile,state)
         desc="Fictional AI fan art, not an official photograph or endorsement.\nExplore approved concept images: https://gallary.roleplay-chat.com/\n#KPOP #WhatIf #Shorts"
+        if metadata.get("source_url"):
+            desc+="\nReference: "+metadata.get("source_credit","Wikimedia Commons contributor")+" | "+metadata["source_url"]+" | "+metadata.get("source_license","")+" "+metadata.get("source_license_url","")+"\nAI transformation of the reference; no affiliation or endorsement."
         tags=[str(t)[:80] for t in metadata.get("tags",[])[:12]]
         while sum(len(t)+3 for t in tags)>450: tags.pop()
         body={"snippet":{"title":metadata["title"][:100],"description":desc,"categoryId":"24","tags":tags,"defaultLanguage":"en"},"status":{"privacyStatus":privacy,"selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}}
@@ -101,7 +103,11 @@ def upload(episode,privacy):
     if state.get("status")!="thumbnail_set":
         thumbnail(api,state["video_id"],cover)
         state["status"]="thumbnail_set";save_state(statefile,state)
-    print("YouTube video:",state["video_id"],"visibility requested:",privacy)
+    actual=api.videos().list(part="status",id=state["video_id"]).execute(num_retries=0).get("items",[])
+    visibility=actual[0]["status"]["privacyStatus"] if actual else "unknown"
+    state["actual_privacy"]=visibility;save_state(statefile,state)
+    print("YouTube video:",state["video_id"],"actual visibility:",visibility)
+    if visibility!=privacy:raise RuntimeError("YouTube did not grant requested visibility: "+visibility)
 
 def main():
     p=argparse.ArgumentParser()

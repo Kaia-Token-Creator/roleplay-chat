@@ -94,7 +94,7 @@ def generate(m, out, execute):
     if backend=="worker":
         from worker_image import health,image as worker_image,RetryableImageError
         h=health()
-        allowed=h.get("paidGenerationEnabled") if not m.get("private_preview") else h.get("privatePreviewSlot")==m["id"]
+        allowed=(h.get("paidGenerationEnabled") or h.get("oneTimePublicSlot")==m["id"]) if not m.get("private_preview") else h.get("privatePreviewSlot")==m["id"]
         if not allowed or h.get("model")!=SETTINGS["image"]["model"]:
             raise RuntimeError("Worker generation not enabled or model mismatch; no paid request made")
     else:
@@ -141,7 +141,7 @@ def generate(m, out, execute):
         save()
     metadata={k:m[k] for k in ("id","idol","group_name","gender","birth_date","features","profile_source","concept","title","tags","rights_reference","distribution_approved")}
     metadata["korean_name"]=m.get("korean_name","")
-    for k in ("private_preview","source_credit","source_license","source_license_url","source_url","feature_sources"):
+    for k in ("private_preview","source_credit","source_license","source_license_url","source_url","feature_sources","publication_basis"):
         if k in m:metadata[k]=m[k]
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2))
     print("Four generated images ready for quality and rights review; no upload performed.")

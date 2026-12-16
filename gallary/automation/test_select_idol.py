@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from select_idol import plan, now_date, selection_weight
 from refresh_trends import overlay
@@ -12,9 +13,10 @@ class RosterTests(unittest.TestCase):
             common={"group_name":"Sample group","birth_date":"2000-01-01","reference":"ref.jpg","rights_reference":"synthetic fixture, not production","profile_source":"https://example.invalid/profile","features":["Test fixture"],"reference_approved":True,"distribution_approved":True,"verified_date":now_date().isoformat(),"group_rank":1,"popularity_source":"test fixture","active":True}
             rows=[{**common,"id":"test-m","idol":"Test M","gender":"male"},{**common,"id":"test-f","idol":"Test F","gender":"female"},{**common,"id":"blocked","idol":"Blocked","gender":"male","distribution_approved":False}]
             roster=p/"roster.json";roster.write_text(json.dumps(rows));db=p/"slots.sqlite"
-            m=plan(roster,db,"male");self.assertEqual(m["idol"],"Test M")
-            self.assertEqual(m,plan(roster,db,"male"))
-            self.assertEqual(plan(roster,db,"female")["idol"],"Test F")
+            with patch('profile_facts.research',side_effect=lambda row:{**row,'features':['Fixture audition story','Fixture solo debut']}):
+                m=plan(roster,db,"male");self.assertEqual(m["idol"],"Test M")
+                self.assertEqual(m,plan(roster,db,"male"))
+                self.assertEqual(plan(roster,db,"female")["idol"],"Test F")
     def test_trend_and_permission_overlay(self):
         self.assertGreater(selection_weight({"group_rank":3,"group_growth_7d":2}),selection_weight({"group_rank":3,"group_growth_7d":0}))
         row={"id":"Q1","group_id":"Q2","birth_date":"2000-01-01","gender":"male","active":True,"reference_approved":True,"distribution_approved":True,"reference":"ref.jpg","rights_reference":"test"}
