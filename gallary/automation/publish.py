@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import urllib.request
 import uuid
+from gallery_auth import ingest_token
 
 def main():
     p=argparse.ArgumentParser()
@@ -30,7 +31,7 @@ def main():
             name=f"{kind}{i}"
             add(name,(a.episode/(name+".webp")).read_bytes(),name+".webp")
     parts.append(f"--{boundary}--\r\n".encode())
-    req=urllib.request.Request("https://gallary.roleplay-chat.com/api/admin/publish",data=b"".join(parts),method="POST",headers={"Authorization":"Bearer "+os.environ["GALLARY_INGEST_TOKEN"],"Content-Type":"multipart/form-data; boundary="+boundary})
+    req=urllib.request.Request("https://gallary.roleplay-chat.com/api/admin/publish",data=b"".join(parts),method="POST",headers={"Authorization":"Bearer "+ingest_token(),"User-Agent":"Roleplay-Gallary-Worker/1","Content-Type":"multipart/form-data; boundary="+boundary})
     with urllib.request.urlopen(req,timeout=120) as res:
         print(res.read().decode())
 if __name__=="__main__":

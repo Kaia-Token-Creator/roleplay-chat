@@ -6,7 +6,45 @@ const base='https://gallary.roleplay-chat.com';
 const xml=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
 const queryRows="SELECT i.id,i.kind,i.position,e.title,e.id AS episode_id,e.idol,e.group_name,e.concept,e.tags,e.created_at FROM images i JOIN episodes e ON e.id=i.episode_id";
 function publicRow(r){return {...r,tags:JSON.parse(r.tags),image:'/media/'+r.id,thumbnail:'/media/'+r.id+'?thumb=1',download:'/media/'+r.id+'?download=1'}}
-function authorized(req,env){return typeof env.INGEST_TOKEN==='string'&&env.INGEST_TOKEN.length>=32&&req.headers.get('Authorization')==='Bearer '+env.INGEST_TOKEN}
+function hasToken(req,secret){
+ const a=req.headers.get('Authorization')||'',b=typeof secret==='string'&&secret.length>=32?'Bearer '+secret:'';
+ if(!b||a.length!==b.length)return false;
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;
+}
+function authorized(req,env){return hasToken(req,env.INGEST_TOKEN)}
+async function statusTable(env){await env.DB.prepare("CREATE TABLE IF NOT EXISTS automation_status (id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL)").run()}
+async function report(req,env){
+ if(!authorized(req,env))return json({error:'Unauthorized'},401);
+ if(Number(req.headers.get('Content-Length')||0)>8192)return json({error:'Too large'},413);
+ const raw=await req.text();if(raw.length>8192)return json({error:'Too large'},413);
+ let data;try{data=JSON.parse(raw)}catch{return json({error:'Invalid report'},400)}
+ const date=String(data?.date||'');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['discovery','male','female'].includes(data?.kind))return json({error:'Invalid report date or kind'},400);
+ const clean={date,kind:data.kind};
+ if(data.kind==='discovery'){
+  for(const k of ['candidate_count','approved_matches','male','female']){if(!Number.isSafeInteger(data[k])||data[k]<0||data[k]>100000)return json({error:'Invalid counts'},400);clean[k]=data[k]}
+ }else{
+  if(!['planned','generating','rendered','published','failed','blocked'].includes(data.stage))return json({error:'Invalid stage'},400);
+  clean.stage=data.stage;
+  for(const k of ['idol','group_name','concept'])if(typeof data[k]==='string')clean[k]=data[k].slice(0,100);
+  for(const k of ['successful_images','image_attempts'])if(Number.isSafeInteger(data[k])&&data[k]>=0&&data[k]<=12)clean[k]=data[k];
+  if(typeof data.error==='string')clean.error=data.error.replace(/[^a-zA-Z0-9 ._:/-]/g,'').slice(0,160);
+ }
+ await statusTable(env);
+ await env.DB.prepare("INSERT INTO automation_status(id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").bind(date+'-'+data.kind,JSON.stringify(clean),Date.now()).run();
+ return json({ok:true});
+}
+async function adminStatus(req,env){
+ if(!hasToken(req,env.ADMIN_TOKEN))return json({error:'Administrator authentication required'},401);
+ await statusTable(env);
+ const [episodes,images,reports,recent]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) AS count FROM episodes").first(),
+  env.DB.prepare("SELECT COUNT(*) AS count FROM images").first(),
+  env.DB.prepare("SELECT payload,updated_at FROM automation_status ORDER BY id DESC LIMIT 45").all(),
+  env.DB.prepare("SELECT id,idol,group_name,concept,created_at FROM episodes ORDER BY created_at DESC LIMIT 30").all()
+ ]);
+ return json({episodes:episodes.count,images:images.count,reports:reports.results.map(x=>({...JSON.parse(x.payload),updated_at:x.updated_at})),recent:recent.results});
+}
 async function publish(req,env){
  if(!authorized(req,env))return json({error:'Unauthorized'},401);
  const len=Number(req.headers.get('Content-Length')||0);
@@ -36,6 +74,13 @@ async function publish(req,env){
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url),p=u.pathname;
+  if(p==='/api/admin/ingest-health'&&req.method==='GET'){
+   if(!authorized(req,env))return json({error:'Unauthorized'},401);
+   await env.DB.prepare('SELECT COUNT(*) AS count FROM episodes').first();
+   return json({ok:true,db:!!env.DB,images:!!env.IMAGES,adminConfigured:typeof env.ADMIN_TOKEN==='string'&&env.ADMIN_TOKEN.length>=32});
+  }
+  if(p==='/api/admin/report'&&req.method==='POST')return await report(req,env);
+  if(p==='/api/admin/status'&&req.method==='GET')return await adminStatus(req,env);
   if(p==='/api/admin/publish'&&req.method==='POST')return await publish(req,env);
   if(p==='/api/images'&&req.method==='GET'){
    const q=(u.searchParams.get('q')||'').trim().slice(0,120).toLowerCase();
@@ -55,7 +100,7 @@ export default {async fetch(req,env){
    if(u.searchParams.has('download'))h.set('Content-Disposition','attachment; filename="'+id+'.webp"');
    return new Response(obj.body,{headers:h})
   }
-  if(p==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /api/admin/\nSitemap: '+base+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
+  if(p==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /api/admin/\nDisallow: /admin/\nSitemap: '+base+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
   if(p==='/sitemap.xml'){
    const r=await env.DB.prepare("SELECT id FROM images WHERE kind='concept' AND position BETWEEN 1 AND 3 ORDER BY rowid DESC LIMIT 49999").all();
    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>'+base+'/</loc></url>'+r.results.map(x=>'<url><loc>'+xml(base+'/image/'+x.id)+'</loc><image:image><image:loc>'+xml(base+'/media/'+x.id)+'</image:loc></image:image></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml','Cache-Control':'public,max-age=300'}})
