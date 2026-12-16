@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from urllib.error import HTTPError
+from episode_seo import description,youtube_tags
 
 UPLOAD_SCOPE="https://www.googleapis.com/auth/youtube.upload"
 READ_SCOPE="https://www.googleapis.com/auth/youtube.readonly"
@@ -86,11 +87,8 @@ def upload(episode,privacy):
     if not state.get("video_id"):
         state={"status":"upload_requested","channel":expected,"privacy":privacy}
         save_state(statefile,state)
-        desc="Fictional AI fan art, not an official photograph or endorsement.\nExplore approved concept images: https://gallary.roleplay-chat.com/\n#KPOP #WhatIf #Shorts"
-        if metadata.get("source_url"):
-            desc+="\nReference: "+metadata.get("source_credit","Wikimedia Commons contributor")+" | "+metadata["source_url"]+" | "+metadata.get("source_license","")+" "+metadata.get("source_license_url","")+"\nAI transformation of the reference; no affiliation or endorsement."
-        tags=[str(t)[:80] for t in metadata.get("tags",[])[:12]]
-        while sum(len(t)+3 for t in tags)>450: tags.pop()
+        desc=description(metadata)
+        tags=youtube_tags(metadata)
         body={"snippet":{"title":metadata["title"][:100],"description":desc,"categoryId":"24","tags":tags,"defaultLanguage":"en"},"status":{"privacyStatus":privacy,"selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}}
         request=api.videos().insert(part="snippet,status",body=body,notifySubscribers=(privacy=="public"),media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True))
         response=None

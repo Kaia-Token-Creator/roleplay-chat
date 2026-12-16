@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.request import Request,build_opener
 from urllib.error import HTTPError
 from worker_image import token,NoRedirect,USER_AGENT
+from episode_seo import description
 
 BASE="https://stateswar.com/api/shorts/render/kpop-instagram/"
 OPENER=build_opener(NoRedirect())
@@ -35,6 +36,7 @@ def publish(episode,manifest):
     i=manifest["id"];prefix=i+"/"
     safe={k:manifest[k] for k in ("id","gender","birth_date","concept","rights_reference","reference_approved","distribution_approved","title")}
     safe["quality_approved"]=True
+    safe["caption"]=description(meta,instagram=True)
     for k in ("source_credit","source_license","source_license_url","source_url","publication_basis"):
         if k in manifest:safe[k]=manifest[k]
     request(prefix+"manifest","PUT",json.dumps(safe).encode(),"application/json")
