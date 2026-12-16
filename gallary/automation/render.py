@@ -70,10 +70,15 @@ def centered(draw,text,y,size,color=None,width=880,max_lines=4,theme=None):
 
 def concept_phrase(m):
     c=m["concept"]
-    if c=="gender swap":return "a woman" if m["gender"]=="male" else "a man"
+    if c=="gender swap":
+        from age_style import age_years
+        youth=bool(m.get("birth_date")) and age_years(m)<18
+        return ("a girl" if m["gender"]=="male" else "a boy") if youth else ("a woman" if m["gender"]=="male" else "a man")
     if c=="royalty":return "a king" if m["gender"]=="male" else "a queen"
     if c.startswith("politician"):return "a fictional politician"
-    if c=="student":return "a university student"
+    if c=="student":
+        from age_style import age_years
+        return "a student" if m.get("birth_date") and age_years(m)<18 else "a university student"
     return ("an " if c[0].lower() in "aeiou" else "a ")+c
 
 def display_name(m):

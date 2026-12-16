@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from generate import SETTINGS,validate
+from age_style import eligible_concepts
 from render import concept_phrase
 
 KST=ZoneInfo("Asia/Seoul")
@@ -71,7 +72,7 @@ def plan(roster,ledger,gender,day=None):
         candidates=[]
         for row in eligible:
             if row["gender"]!=gender:continue
-            options=[c for c in SETTINGS["concepts"] if (row["id"],c) not in used]
+            options=[c for c in eligible_concepts(row,SETTINGS["concepts"]) if (row["id"],c) not in used]
             if options:candidates.append((row,options))
         if not candidates:raise RuntimeError("No eligible verified adult with documented rights and unused concept; no paid calls")
         preferred=[x for x in candidates if x[0]["id"] not in recent]

@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from generate import generate,validate
 from select_idol import selection_weight
-from render import render
+from render import render,concept_phrase
 from gallery_report import send
 from refresh_trends import atomic
 from profile_facts import research
@@ -32,7 +32,7 @@ def main():
             choices=[c for c in data if c["gender"]=="female" and c["reference_approved"] is True and c["distribution_approved"] is False and c["discovered_date"]==day and Path(c["reference"]).is_file()]
             if not choices:raise SystemExit("No current female source candidate")
             row=random.SystemRandom().choices(choices,weights=[selection_weight(c) for c in choices],k=1)[0]
-            m={**row,"id":SLOT,"private_preview":True,"concept":"gender swap","title":row["group_name"]+" "+row["idol"]+": What if "+row["idol"]+" were a man? + Idol Profile",
+            m={**row,"id":SLOT,"private_preview":True,"concept":"gender swap","title":row["group_name"]+" "+row["idol"]+": What if "+row["idol"]+" were "+concept_phrase({**row,"concept":"gender swap"})+"? + Idol Profile",
                 "tags":[row["idol"],row["group_name"],"KPOP","AI fan art","gender swap"]}
             m=research(m)
             validate(m);atomic(mf,m)

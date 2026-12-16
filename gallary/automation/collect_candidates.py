@@ -1,4 +1,4 @@
-"""Discover public adult K-pop profiles, rank by 30-day English Wikipedia views.
+"""Discover public K-pop profiles, rank by 30-day English Wikipedia views.
 Candidates are never marked rights-cleared or active automatically. No image downloads."""
 import argparse
 import datetime as dt
@@ -27,16 +27,12 @@ def request_json(url,timeout=75):
     with urlopen(Request(url,headers={"User-Agent":UA,"Accept":"application/json"}),timeout=timeout) as r:
         return json.load(r)
 
-def age_cutoff(day):
-    try:return day.replace(year=day.year-19)
-    except ValueError:return day.replace(year=day.year-19,day=28)
-
 def discover(day):
     # Always sample the first page plus a rotating next page. No permanently fixed roster.
     offset=300*(1+day.toordinal()%5)
     rows=[]
     for start in (0,offset):
-        query=QUERY.replace("{cutoff}",age_cutoff(day).isoformat()).replace("{offset}",str(start))
+        query=QUERY.replace("{cutoff}",day.isoformat()).replace("{offset}",str(start))
         url="https://query.wikidata.org/sparql?"+urlencode({"query":query,"format":"json"})
         try:rows.extend(request_json(url)["results"]["bindings"])
         except (HTTPError,URLError,TimeoutError):
@@ -79,7 +75,7 @@ def views(article,day):
 
 def normalize(row,day):
     born=dt.date.fromisoformat(value(row,"birth")[:10])
-    if born>age_cutoff(day):return None
+    if born>day:return None
     sex=qid(value(row,"sex"))
     if sex not in ("Q6581097","Q6581072"):return None
     image=value(row,"image")

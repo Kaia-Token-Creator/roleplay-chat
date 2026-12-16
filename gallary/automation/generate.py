@@ -10,6 +10,7 @@ import re
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from age_style import age_years,eligible_concepts
 
 ROOT = Path(__file__).resolve().parent
 SETTINGS = json.loads((ROOT / "settings.json").read_text())
@@ -21,11 +22,8 @@ def validate(m):
             raise ValueError("Missing " + k)
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,90}", m["id"]):
         raise ValueError("Invalid episode id")
-    today = dt.datetime.now(ZoneInfo("Asia/Seoul")).date()
-    born = dt.date.fromisoformat(m["birth_date"])
-    if today.year - born.year - ((today.month, today.day) < (born.month, born.day)) < 19:
-        raise ValueError("Only verified adult performers are eligible")
-    if m["gender"] not in ("male", "female") or m["concept"] not in SETTINGS["concepts"]:
+    age_years(m)
+    if m["gender"] not in ("male", "female") or m["concept"] not in eligible_concepts(m,SETTINGS["concepts"]):
         raise ValueError("Unsupported gender or concept")
     preview=m.get("private_preview") is True and m.get("distribution_approved") is False and m.get("reference_review")=="automatic_source_license_filter"
     if m.get("reference_approved") is not True or (m.get("distribution_approved") is not True and not preview):
@@ -39,17 +37,21 @@ def validate(m):
     return m
 
 def prompts(m):
-    common = ("Make respectful, photorealistic fictional editorial fan art of the adult performer in the supplied original reference. "
+    youth=age_years(m)<18
+    common = ("Make respectful, photorealistic fictional editorial fan art of the performer in the supplied original reference. "
+              "Preserve actual age and age-appropriate appearance; never age up a young performer. "
               "Maintain recognizable likeness; use newly composed lighting, wardrobe, pose, and backdrop. "
               "Vertical 9:16 composition, subject centered with generous headroom and face visible, no text or logos. "
               "Fully clothed, nonsexual, no endorsement, no imitation of official documentary imagery. ")
+    if youth:common+="Wholesome youth portrait, modest age-appropriate clothing, no adult styling, romantic themes, weapons or dangerous activity. "
     concept = m["concept"]
     if concept == "gender swap":
-        concept = "an imagined adult feminine presentation" if m["gender"] == "male" else "an imagined adult masculine presentation"
+        concept = ("an imagined same-age girl" if m["gender"]=="male" else "an imagined same-age boy") if youth else ("an imagined adult feminine presentation" if m["gender"] == "male" else "an imagined adult masculine presentation")
     if concept == "student":
-        concept = "an adult university student"
+        concept = "a student of the same age in a school setting" if youth else "an adult university student"
     if concept == "royalty":
         concept = "a fictional king" if m["gender"] == "male" else "a fictional queen"
+    if youth and m["concept"] in ("pirate","wizard","royalty","knight"):concept += " in a playful, age-appropriate fantasy costume without weapons"
     if concept.startswith("politician"):
         concept = "a fictional alternate-universe statesperson in a neutral studio, no party, symbols, campaign or real-world endorsement"
     return [common + "Neutral modern studio profile, original styling and composition."] + [

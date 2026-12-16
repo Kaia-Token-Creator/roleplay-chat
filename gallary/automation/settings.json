@@ -35,7 +35,16 @@
       ]
     },
     "maxAttemptsPerDay": 24,
-    "retryPolicy": "transient_errors_only_keep_successful_images"
+    "retryPolicy": "transient_errors_only_keep_successful_images",
+    "preserveActualAge": true,
+    "youthConcepts": [
+      "gender swap",
+      "student",
+      "pirate",
+      "wizard",
+      "royalty",
+      "knight"
+    ]
   },
   "concepts": [
     "gender swap",
@@ -143,7 +152,7 @@
     ]
   },
   "rights": {
-    "adultOnly": true,
+    "adultOnly": false,
     "sourcePermissionRequired": true,
     "downloadPermissionRequired": true
   }
