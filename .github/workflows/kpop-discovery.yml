@@ -1,0 +1,24 @@
+name: KPOP public profile discovery
+on:
+  push:
+    branches: [feature/kpop-whatif-gallary]
+    paths: ['.github/workflows/kpop-discovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test source validation
+        working-directory: gallary/automation
+        run: python3 -m unittest -v test_collect_candidates.py
+      - name: Fetch public candidate metadata, no image downloads or paid calls
+        run: python3 gallary/automation/collect_candidates.py --output "$RUNNER_TEMP/kpop-candidates.json" --max-groups 25 --license-limit 12
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kpop-candidate-review
+          path: ${{ runner.temp }}/kpop-candidates.json
+          retention-days: 14
