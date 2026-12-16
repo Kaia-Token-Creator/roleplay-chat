@@ -1,0 +1,35 @@
+name: KPOP publishing infrastructure preflight
+on:
+  push:
+    branches: [feature/kpop-whatif-gallary]
+    paths: ['.github/workflows/kpop-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check only presence of required existing credentials
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          SHORTS_RENDER_TOKEN: ${{ secrets.SHORTS_RENDER_TOKEN }}
+          GALLARY_INGEST_TOKEN: ${{ secrets.GALLARY_INGEST_TOKEN }}
+          VULTR_RUNNER_LABEL: ${{ vars.VULTR_RUNNER_LABEL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          for name in ("OPENAI_API_KEY","SHORTS_RENDER_TOKEN","GALLARY_INGEST_TOKEN","VULTR_RUNNER_LABEL"):
+              print(name+": "+("configured" if os.environ.get(name) else "not configured"))
+          PY
+      - name: Verify public gallery HTTP endpoints without writes
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          for path in ("/","/privacy/","/terms/","/api/images"):
+              try:
+                  with urllib.request.urlopen("https://gallary.roleplay-chat.com"+path, timeout=15) as r:
+                      print(path, "HTTP", r.status, "bytes",len(r.read(500000)))
+              except Exception as exc:
+                  print(path,"failed:",type(exc).__name__)
+          PY
