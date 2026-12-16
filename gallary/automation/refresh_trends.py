@@ -28,8 +28,8 @@ def overlay(approved,candidates,day):
         if row.get("active") is not True or row.get("reference_approved") is not True or row.get("distribution_approved") is not True:continue
         if not row.get("reference") or not row.get("rights_reference"):continue
         merged=dict(row)
-        for field in ("group_rank","group_views_30d","group_views_7d","group_views_previous_7d","group_growth_7d","popularity_source","trend_date"):
-            merged[field]=c[field]
+        for field in ("idol","group_name","stage_name_source","group_rank","group_views_30d","group_views_7d","group_views_previous_7d","group_growth_7d","popularity_source","trend_date","group_start_year","overseas_chart_scores","overseas_chart_sources","chart_countries_checked","idol_growth_7d","idol_views_7d"):
+            if field in c:merged[field]=c[field]
         output.append(merged)
     return output
 

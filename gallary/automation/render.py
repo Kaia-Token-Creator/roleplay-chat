@@ -82,18 +82,33 @@ def display_name(m):
     if k and k.casefold()!=name.casefold(): name+=" ("+k+")"
     return name
 
+def face_box(pic):
+    """Find the largest central portrait face; no identity recognition."""
+    try:
+        import cv2
+        import numpy as np
+        gray=cv2.cvtColor(np.asarray(pic.convert("RGB")),cv2.COLOR_RGB2GRAY)
+        detector=cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_frontalface_default.xml")
+        faces=detector.detectMultiScale(cv2.equalizeHist(gray),scaleFactor=1.08,minNeighbors=5,minSize=(70,70))
+        candidates=[tuple(map(int,b)) for b in faces if b[1]+b[3]/2<H*.68]
+        if candidates:return max(candidates,key=lambda b:b[2]*b[3]/(1+abs(b[0]+b[2]/2-W/2)/W))
+    except (ImportError,RuntimeError,ValueError):pass
+    # Composition fallback for the upper-third portrait prompt; never blur the image.
+    return (W//2-110,int(H*.34)-110,220,220)
+
+def question_overlay(draw,pic,theme):
+    x,y,w,h=face_box(pic)
+    size=max(100,min(250,round(h*.88)))
+    draw.text((x+w/2,y+h/2),"?",font=font(size),anchor="mm",fill=theme["highlight"],stroke_width=max(4,round(size*.045)),stroke_fill=theme["background"])
+
 def cover(m,pic,theme=None):
     t=theme or theme_for(m)
     canvas=pic.copy().convert("RGB")
-    # Hide the upper portrait with a large soft blur and a question mark.
-    # The first concept prompt puts the face in the upper central part.
-    region=(0,0,W,1120)
-    canvas.paste(canvas.crop(region).filter(ImageFilter.GaussianBlur(85)),region[:2])
     d=ImageDraw.Draw(canvas,"RGBA")
-    d.rounded_rectangle((85,120,995,490),radius=35,fill=rgba(t["card"],235))
+    d.rounded_rectangle((85,120,995,345),radius=35,fill=rgba(t["card"],235))
     y=centered(d,m["group_name"],155,70,t["accent"],width=820,max_lines=1,theme=t)
     centered(d,display_name(m),y+8,64,width=820,max_lines=2,theme=t)
-    d.text((540,795),"?",font=font(400),anchor="mm",fill=t["highlight"],stroke_width=15,stroke_fill=t["background"])
+    question_overlay(d,pic,t)
     d.rounded_rectangle((74,1250,1006,1680),radius=42,fill=rgba(t["card"],245))
     y=centered(d,"What if "+m["idol"]+" were "+concept_phrase(m)+"?",1300,76,width=850,max_lines=3,theme=t)
     centered(d,"+ IDOL PROFILE",max(1550,y+12),45,t["accent"],max_lines=1,theme=t)

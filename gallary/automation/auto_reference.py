@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError,URLError
 from collect_candidates import license_info,UA
+from international_trends import weight
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):raise ValueError("Unexpected image redirect")
@@ -70,8 +71,13 @@ def shortlist(candidates,state,per_gender=3,max_checks=15):
     out=[]
     for gender in ("male","female"):
         count=0
-        pool=sorted((c for c in candidates if c["gender"]==gender),key=lambda c:(c["group_rank"],-c.get("group_growth_7d",0),c["idol"]))
-        for c in pool[:max_checks]:
+        pool=sorted((c for c in candidates if c["gender"]==gender),key=weight,reverse=True)
+        # Interleave groups: do not fill all available slots with the same established group.
+        distinct=[];others=[];seen=set()
+        for c in pool:
+            if c["group_id"] in seen:others.append(c)
+            else:distinct.append(c);seen.add(c["group_id"])
+        for c in (distinct+others)[:max_checks]:
             if count>=per_gender:break
             try:
                 info=c if c.get("reference_url") and c.get("license_metadata") else license_info(c["commons_filename"])

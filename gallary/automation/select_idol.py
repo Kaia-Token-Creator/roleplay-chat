@@ -52,12 +52,8 @@ def manifest(row,day,gender,concept):
     return validate(m)
 
 def selection_weight(row):
-    rank=float(row["group_rank"])
-    # Keep a nonzero chance for every approved candidate; emphasize recent growth.
-    growth=float(row.get("group_growth_7d",0))
-    if not math.isfinite(growth):growth=0
-    growth=max(-1,min(3,growth))
-    return .10+.45/math.sqrt(rank)+.45*(growth+1)/4
+    from international_trends import weight
+    return weight(row)
 
 def plan(roster,ledger,gender,day=None):
     day=day or now_date()

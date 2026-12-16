@@ -126,7 +126,21 @@ def collect(day,limit=40,license_limit=20):
         time.sleep(.2)
     ranks={g:i+1 for i,g in enumerate(sorted(scores,key=lambda g:(-scores[g][0],g)))}
     candidates=[{**c,"group_rank":ranks[c["group_id"]],"group_views_30d":scores[c["group_id"]][0],"popularity_source":scores[c["group_id"]][1],"group_views_7d":scores[c["group_id"]][2],"group_views_previous_7d":scores[c["group_id"]][3],"group_growth_7d":scores[c["group_id"]][4],"trend_date":day.isoformat()} for c in pool.values() if c["group_id"] in ranks]
-    candidates.sort(key=lambda c:(c["group_rank"],c["idol"]))
+    from international_trends import enrich,weight
+    enrich(candidates,day)
+    # Measure individual interest for a diverse top sample after overseas/group scoring.
+    for gender in ("male","female"):
+        ranked=sorted((c for c in candidates if c["gender"]==gender),key=weight,reverse=True)
+        seen=set()
+        for c in ranked:
+            if c["group_id"] in seen:continue
+            if len(seen)>=12:break
+            seen.add(c["group_id"])
+            try:
+                v=views(c["profile_article"],day);c["idol_views_7d"]=v[2];c["idol_growth_7d"]=v[4]
+            except (HTTPError,URLError,TimeoutError,ValueError):pass
+            time.sleep(.2)
+    candidates.sort(key=weight,reverse=True)
     for c in candidates[:license_limit]:
         try:c.update(license_info(c["commons_filename"]))
         except (HTTPError,URLError,TimeoutError,ValueError):c["license_lookup"]="unavailable"
