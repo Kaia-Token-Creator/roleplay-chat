@@ -1,0 +1,44 @@
+name: Roleplay Chat AdSense scope verification
+on:
+  push:
+    branches: [main]
+    paths: ['**/*.html','ads.txt','tests/adsense-scope.test.mjs','.github/workflows/adsense-scope.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify no AdSense loaders outside gallery
+        run: node --test tests/adsense-scope.test.mjs
+      - name: Read public pages and verify deployment
+        run: |
+          python3 - <<'PY'
+          import urllib.request, time
+          root="https://roleplay-chat.com"
+          paths=["/","/about/","/all_access/","/characters/","/faq/","/how/","/human/","/policy/","/secret_price/","/test/"]
+          for attempt in range(6):
+              failed=[]
+              for p in paths+["/ads.txt"]:
+                  try:
+                      req=urllib.request.Request(root+p,headers={"User-Agent":"Mozilla/5.0","Cache-Control":"no-cache"})
+                      with urllib.request.urlopen(req,timeout=15) as r: text=r.read(2000000).decode("utf-8","replace")
+                      if p=="/ads.txt":
+                          assert "subdomain=gallary.roleplay-chat.com" in text
+                      else:
+                          assert "pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" not in text
+                          if p=="/":assert "G-4VRNKXVX3J" in text
+                  except Exception as e:failed.append((p,type(e).__name__))
+              if not failed:
+                  print("Live pages verified: no AdSense loader; main GA4 retained; gallery subdomain ads.txt authorized.")
+                  break
+              print("Deployment not yet verified:",failed,flush=True)
+              if attempt<5:time.sleep(15)
+          else:raise SystemExit("Live deployment could not be verified; inspect hosting or cache")
+          PY
