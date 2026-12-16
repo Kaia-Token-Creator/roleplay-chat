@@ -1,0 +1,23 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from select_idol import plan, now_date
+
+class RosterTests(unittest.TestCase):
+    def test_idempotent_gender_slots_and_rights(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/"ref.jpg").write_bytes(b"test")
+            common={"group_name":"Sample group","birth_date":"2000-01-01","reference":"ref.jpg","rights_reference":"synthetic fixture, not production","profile_source":"https://example.invalid/profile","features":["Test fixture"],"reference_approved":True,"distribution_approved":True,"verified_date":now_date().isoformat(),"group_rank":1,"popularity_source":"test fixture","active":True}
+            rows=[{**common,"id":"test-m","idol":"Test M","gender":"male"},{**common,"id":"test-f","idol":"Test F","gender":"female"},{**common,"id":"blocked","idol":"Blocked","gender":"male","distribution_approved":False}]
+            roster=p/"roster.json";roster.write_text(json.dumps(rows));db=p/"slots.sqlite"
+            m=plan(roster,db,"male");self.assertEqual(m["idol"],"Test M")
+            self.assertEqual(m,plan(roster,db,"male"))
+            self.assertEqual(plan(roster,db,"female")["idol"],"Test F")
+    def test_no_approved_roster(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);r=p/"roster.json";r.write_text("[]")
+            with self.assertRaisesRegex(RuntimeError,"No eligible"):
+                plan(r,p/"db","male")
+
+if __name__=="__main__":unittest.main()
