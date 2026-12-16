@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image, ImageChops
-from render import cover, profile_pages, concept_phrase, render, W,H
+from render import cover, profile_pages, concept_phrase, render, W,H, theme_for, THEMES, end_card
 
 def metadata():
     return {"id":"synthetic-test","idol":"Sample Star","korean_name":"Sample Name","group_name":"SAMPLE GROUP","gender":"male","birth_date":"2000-01-01","concept":"knight","features":["A fictional performer used only for software testing."],"distribution_approved":False}
@@ -17,6 +17,24 @@ class RenderTests(unittest.TestCase):
         self.assertIsNotNone(ImageChops.difference(cover(m,p),p).getbbox())
         self.assertIn("Korean name: Sample Name",profile_pages(m)[0])
         self.assertEqual(concept_phrase({**m,"concept":"gender swap"}),"a woman")
+    def test_color_rotation(self):
+        import datetime as dt
+        from PIL import ImageColor
+        date=dt.date(2026,12,16)
+        ids=[(date+dt.timedelta(days=i//2)).isoformat()+"-"+("male" if i%2==0 else "female") for i in range(10)]
+        names=[theme_for({"id":key})["name"] for key in ids]
+        self.assertEqual(len(set(names[:5])),5)
+        self.assertEqual(names[:5],names[5:])
+        def lum(c):
+            a=[v/255 for v in ImageColor.getrgb(c)]
+            a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
+            return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
+        for t in THEMES:
+            for bg in ("background","card"):
+                for fg in ("text","accent","highlight","muted"):
+                    self.assertGreaterEqual((lum(t[fg])+.05)/(lum(t[bg])+.05),4.5)
+            self.assertEqual(end_card(t).getpixel((0,0)),ImageColor.getrgb(t["background"]))
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg not installed")
     def test_mp4(self):
         with tempfile.TemporaryDirectory() as d:

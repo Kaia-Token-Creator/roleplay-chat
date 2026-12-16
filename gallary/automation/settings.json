@@ -67,7 +67,60 @@
     "transitionSeconds": 2,
     "profileCharsPerSecond": 22,
     "profileHoldSeconds": 1.5,
-    "fps": 30
+    "fps": 30,
+    "colorThemes": [
+      {
+        "name": "Midnight Pop",
+        "background": "#13101D",
+        "card": "#30203F",
+        "accent": "#FF7BCB",
+        "highlight": "#FFD166",
+        "text": "#FFFFFF",
+        "muted": "#E8D4F0",
+        "line": "#87529A"
+      },
+      {
+        "name": "Ocean Neon",
+        "background": "#0B1C34",
+        "card": "#153755",
+        "accent": "#6DDCF9",
+        "highlight": "#C4F7A1",
+        "text": "#F4FAFF",
+        "muted": "#C9E0F3",
+        "line": "#397FA6"
+      },
+      {
+        "name": "Emerald Luxe",
+        "background": "#0D2423",
+        "card": "#183E3B",
+        "accent": "#79E7BB",
+        "highlight": "#FFDB91",
+        "text": "#F4FFF9",
+        "muted": "#C1E9DA",
+        "line": "#427F71"
+      },
+      {
+        "name": "Cherry Velvet",
+        "background": "#2A1426",
+        "card": "#51283C",
+        "accent": "#FF9BAD",
+        "highlight": "#FFD6A0",
+        "text": "#FFF6FA",
+        "muted": "#F1C9D8",
+        "line": "#A45777"
+      },
+      {
+        "name": "Lavender Dream",
+        "background": "#1D1C39",
+        "card": "#39345B",
+        "accent": "#C6B4FF",
+        "highlight": "#FFB9E2",
+        "text": "#FAF8FF",
+        "muted": "#DED5F7",
+        "line": "#776BA5"
+      }
+    ],
+    "colorThemeRotation": "kst_daily_slot_round_robin"
   },
   "publish": {
     "youtube": {

@@ -1,5 +1,8 @@
 """Render a vertical K-POP What If episode from reviewed generated images. No network or AI calls."""
 import argparse
+import datetime as dt
+import hashlib
+import re
 import json
 import math
 import os
@@ -9,15 +12,26 @@ import tempfile
 import wave
 from array import array
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter, ImageColor
 
 ROOT=Path(__file__).resolve().parent
 SETTINGS=json.loads((ROOT/"settings.json").read_text())
 W,H=1080,1920
-PINK="#ff60c3"
-GOLD="#ffcc00"
-WHITE="#ffffff"
-BG="#13101d"
+THEMES=SETTINGS["video"]["colorThemes"]
+DEFAULT_THEME=THEMES[0]
+
+def theme_for(m):
+    # Two slots per KST day; cycle all five palettes without adjacent repeats.
+    key=str(m.get("id",""))
+    slot=re.fullmatch(r"(\d{4}-\d{2}-\d{2})-(male|female)",key)
+    if slot:
+        index=2*dt.date.fromisoformat(slot[1]).toordinal()+(slot[2]=="female")
+    else:
+        index=int.from_bytes(hashlib.sha256(key.encode()).digest()[:4],"big")
+    return THEMES[index%len(THEMES)]
+
+def rgba(color,alpha):
+    return (*ImageColor.getrgb(color),alpha)
 
 def font(size,bold=True):
     env=os.environ.get("KPOP_FONT_BOLD" if bold else "KPOP_FONT_REGULAR")
@@ -42,13 +56,15 @@ def wrap(draw,text,f,width):
         lines.append(line)
     return lines
 
-def centered(draw,text,y,size,color=WHITE,width=880,max_lines=4):
+def centered(draw,text,y,size,color=None,width=880,max_lines=4,theme=None):
+    t=theme or DEFAULT_THEME
+    color=color or t["text"]
     for sz in range(size,23,-2):
         f=font(sz)
         lines=wrap(draw,text,f,width)
         if len(lines)<=max_lines:break
     for line in lines:
-        draw.text((W//2,y),line,font=f,fill=color,anchor="mt",stroke_width=1,stroke_fill="#160c20")
+        draw.text((W//2,y),line,font=f,fill=color,anchor="mt",stroke_width=1,stroke_fill=t["background"])
         y+=int(sz*1.25)
     return y
 
@@ -66,21 +82,22 @@ def display_name(m):
     if k and k.casefold()!=name.casefold(): name+=" ("+k+")"
     return name
 
-def cover(m,pic):
+def cover(m,pic,theme=None):
+    t=theme or theme_for(m)
     canvas=pic.copy().convert("RGB")
     # Hide the upper portrait with a large soft blur and a question mark.
     # The first concept prompt puts the face in the upper central part.
     region=(0,0,W,1120)
     canvas.paste(canvas.crop(region).filter(ImageFilter.GaussianBlur(85)),region[:2])
     d=ImageDraw.Draw(canvas,"RGBA")
-    d.rounded_rectangle((85,120,995,490),radius=35,fill=(13,8,22,215))
-    y=centered(d,m["group_name"],155,70,PINK,width=820,max_lines=1)
-    centered(d,display_name(m),y+8,64,width=820,max_lines=2)
-    d.text((540,795),"?",font=font(400),anchor="mm",fill=GOLD,stroke_width=15,stroke_fill="#171021")
-    d.rounded_rectangle((74,1250,1006,1680),radius=42,fill=(12,8,20,235))
-    y=centered(d,"What if "+m["idol"]+" were "+concept_phrase(m)+"?",1300,76,width=850,max_lines=3)
-    centered(d,"+ IDOL PROFILE",max(1550,y+12),45,PINK,max_lines=1)
-    centered(d,"AI FAN ART",95,28,WHITE,max_lines=1)
+    d.rounded_rectangle((85,120,995,490),radius=35,fill=rgba(t["card"],235))
+    y=centered(d,m["group_name"],155,70,t["accent"],width=820,max_lines=1,theme=t)
+    centered(d,display_name(m),y+8,64,width=820,max_lines=2,theme=t)
+    d.text((540,795),"?",font=font(400),anchor="mm",fill=t["highlight"],stroke_width=15,stroke_fill=t["background"])
+    d.rounded_rectangle((74,1250,1006,1680),radius=42,fill=rgba(t["card"],245))
+    y=centered(d,"What if "+m["idol"]+" were "+concept_phrase(m)+"?",1300,76,width=850,max_lines=3,theme=t)
+    centered(d,"+ IDOL PROFILE",max(1550,y+12),45,t["accent"],max_lines=1,theme=t)
+    centered(d,"AI FAN ART",95,28,t["text"],max_lines=1,theme=t)
     return canvas
 
 def profile_pages(m):
@@ -95,55 +112,59 @@ def profile_pages(m):
     for item in facts:lines.extend(wrap(probe,item,f,890))
     return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
 
-def profile_frame(pic,full_text,visible,page,total):
-    im=Image.new("RGB",(W,H),BG)
+def profile_frame(pic,full_text,visible,page,total,theme=None):
+    t=theme or DEFAULT_THEME
+    im=Image.new("RGB",(W,H),t["background"])
     # Full portrait fits without cropping; blurred backdrop fills the sides.
     top=pic.resize((W,H)).crop((0,0,W,980)).filter(ImageFilter.GaussianBlur(40))
     im.paste(top,(0,0))
     portrait=ImageOps.contain(pic,(W,1040),Image.Resampling.LANCZOS)
     im.paste(portrait,((W-portrait.width)//2,0))
     d=ImageDraw.Draw(im)
-    d.rectangle((0,1030,W,H),fill=BG)
-    d.text((88,1070),"IDOL PROFILE",font=font(49),fill=PINK)
-    d.text((990,1080),f"{page}/{total}",font=font(30),fill=WHITE,anchor="ra")
-    d.text((88,1138),"AI-recreated portrait",font=font(29,False),fill="#e2c9ea")
+    d.rectangle((0,1030,W,H),fill=t["background"])
+    d.text((88,1070),"IDOL PROFILE",font=font(49),fill=t["accent"])
+    d.text((990,1080),f"{page}/{total}",font=font(30),fill=t["text"],anchor="ra")
+    d.text((88,1138),"AI-recreated portrait",font=font(29,False),fill=t["muted"])
     remaining=visible
     for i,line in enumerate(full_text.split("\n")):
         n=max(0,min(len(line),remaining))
-        d.text((88,1210+i*65),line[:n],font=font(44,False),fill=WHITE)
+        d.text((88,1210+i*65),line[:n],font=font(44,False),fill=t["text"])
         remaining-=len(line)+1
     return im
 
-def interstitial(m,number=None):
-    im=Image.new("RGB",(W,H),BG)
+def interstitial(m,number=None,theme=None):
+    t=theme or theme_for(m)
+    im=Image.new("RGB",(W,H),t["background"])
     d=ImageDraw.Draw(im)
     for radius in (390,420,455):
-        d.ellipse((540-radius,960-radius,540+radius,960+radius),outline="#64356e",width=4)
+        d.ellipse((540-radius,960-radius,540+radius,960+radius),outline=t["line"],width=4)
     if number is None:
-        centered(d,"Let's reimagine "+m["idol"]+" as "+concept_phrase(m)+"!",620,82,max_lines=5)
+        centered(d,"Let's reimagine "+m["idol"]+" as "+concept_phrase(m)+"!",620,82,max_lines=5,theme=t)
     else:
-        d.text((540,950),str(number),font=font(420),fill=GOLD,anchor="mm",stroke_width=6,stroke_fill="#733c64")
-    centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,WHITE,max_lines=1)
+        d.text((540,950),str(number),font=font(420),fill=t["highlight"],anchor="mm",stroke_width=6,stroke_fill=t["line"])
+    centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,t["muted"],max_lines=1,theme=t)
     return im
 
-def revealed(pic,i):
+def revealed(pic,i,theme=None):
+    t=theme or DEFAULT_THEME
     im=pic.copy().convert("RGB")
     d=ImageDraw.Draw(im,"RGBA")
-    d.rounded_rectangle((65,86,355,150),radius=20,fill=(15,9,24,180))
-    d.text((85,103),f"AI FAN ART  {i}/3",font=font(28),fill=WHITE)
+    d.rounded_rectangle((65,86,355,150),radius=20,fill=rgba(t["card"],230))
+    d.text((85,103),f"AI FAN ART  {i}/3",font=font(28),fill=t["text"])
     return im
 
-def end_card():
-    im=Image.new("RGB",(W,H),BG)
+def end_card(theme=None):
+    t=theme or DEFAULT_THEME
+    im=Image.new("RGB",(W,H),t["background"])
     d=ImageDraw.Draw(im)
-    centered(d,"Which version is your favorite?",560,73,max_lines=3)
-    centered(d,"1, 2 or 3?",840,110,GOLD)
-    centered(d,"LIKE  •  COMMENT",1080,56,max_lines=2)
-    centered(d,"SHARE  •  SUBSCRIBE",1170,54,max_lines=2)
-    centered(d,"Turn on notifications!",1290,49)
+    centered(d,"Which version is your favorite?",560,73,max_lines=3,theme=t)
+    centered(d,"1, 2 or 3?",840,110,t["highlight"],theme=t)
+    centered(d,"LIKE  •  COMMENT",1080,56,max_lines=2,theme=t)
+    centered(d,"SHARE  •  SUBSCRIBE",1170,54,max_lines=2,theme=t)
+    centered(d,"Turn on notifications!",1290,49,theme=t)
     ad=SETTINGS["video"]["endAd"].strip()
-    d.rounded_rectangle((70,1480,1010,1755),radius=35,fill="#30203f")
-    centered(d,ad,1530,44,GOLD,width=840,max_lines=4)
+    d.rounded_rectangle((70,1480,1010,1755),radius=35,fill=t["card"])
+    centered(d,ad,1530,44,t["highlight"],width=840,max_lines=4,theme=t)
     return im
 
 def audio(path,duration,events):
@@ -169,7 +190,9 @@ def render(episode):
             if pic.size!=(W,H):raise ValueError("Expected 1080x1920 image "+str(i))
             images.append(pic.convert("RGB"))
     v=SETTINGS["video"]
-    first=cover(m,images[1]); first.save(episode/"thumbnail.jpg",quality=92,optimize=True)
+    theme=theme_for(m)
+    print("Color theme:",theme["name"])
+    first=cover(m,images[1],theme); first.save(episode/"thumbnail.jpg",quality=92,optimize=True)
     if (episode/"thumbnail.jpg").stat().st_size>2_000_000:
         first.save(episode/"thumbnail.jpg",quality=80,optimize=True)
     if not shutil.which("ffmpeg"):raise RuntimeError("FFmpeg is required")
@@ -187,12 +210,12 @@ def render(episode):
             # Batch 2 characters per tick to limit temporary files.
             for end in range(2,len(page)+2,2):
                 count=min(end,len(page))
-                add(profile_frame(images[0],page,count,n,len(pages)),2/cps,"key")
-            add(profile_frame(images[0],page,len(page),n,len(pages)),v["profileHoldSeconds"])
-        add(interstitial(m),v["transitionSeconds"])
-        for n in (3,2,1):add(interstitial(m,n),v["countdownSeconds"]/3,"count")
-        for i in (1,2,3):add(revealed(images[i],i),v["revealSecondsEach"],"reveal")
-        add(end_card(),v["endSeconds"])
+                add(profile_frame(images[0],page,count,n,len(pages),theme),2/cps,"key")
+            add(profile_frame(images[0],page,len(page),n,len(pages),theme),v["profileHoldSeconds"])
+        add(interstitial(m,theme=theme),v["transitionSeconds"])
+        for n in (3,2,1):add(interstitial(m,n,theme),v["countdownSeconds"]/3,"count")
+        for i in (1,2,3):add(revealed(images[i],i,theme),v["revealSecondsEach"],"reveal")
+        add(end_card(theme),v["endSeconds"])
         timeline=tmp/"frames.txt"
         timeline.write_text("ffconcat version 1.0\n"+"".join(f"file '{p.name}'\nduration {d:.8f}\n" for p,d in rows)+f"file '{rows[-1][0].name}'\n")
         audio(tmp/"sound.wav",elapsed,events)
