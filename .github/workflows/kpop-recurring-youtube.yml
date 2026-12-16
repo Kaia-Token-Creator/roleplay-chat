@@ -2,12 +2,12 @@ name: KPOP recurring public YouTube upload
 run-name: KPOP YouTube ${{ inputs.slot_date || 'native' }} ${{ inputs.gender || 'scheduled' }} ${{ inputs.probe && 'probe' || 'publish' }}
 on:
   schedule:
-    - cron: '0 0 * * *' # 09:00 KST male
-    - cron: '0 12 * * *' # 21:00 KST female
+    - cron: '0 0 * * *' # 09:00 KST AM
+    - cron: '0 12 * * *' # 21:00 KST PM
   workflow_dispatch:
     inputs:
       gender:
-        description: "Current KST slot (manual recovery only)"
+        description: "Legacy slot code: male = 09:00, female = 21:00; either performer gender"
         required: true
         type: choice
         options: [male, female]
@@ -68,7 +68,7 @@ jobs:
           echo "id=$DAY-$gender" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: a1ee45050fb2f0ffe4779cc9c6b6b42e488f2e46
+          ref: 3b4b31cc7a5a2153c0f3192d29c1391a92cf7460
           persist-credentials: false
       - name: Verify dedicated KPOP YouTube channel
         env:
