@@ -27,7 +27,12 @@
       "position": "bottom_left",
       "widthFraction": 0.25,
       "marginFraction": 0.03,
-      "opacity": 0.95
+      "opacity": 0.95,
+      "positions": [
+        1,
+        2,
+        3
+      ]
     }
   },
   "concepts": [
@@ -57,12 +62,18 @@
     "revealSecondsEach": 3,
     "endSeconds": 5,
     "endAd": "Free AI fan art · gallary.roleplay-chat.com",
-    "disclosure": "AI-generated fictional fan art"
+    "disclosure": "AI-generated fictional fan art",
+    "profileImagePosition": 0
   },
   "publish": {
     "youtube": "new_channel_credentials_required",
     "instagram": "reuse_existing_roleplay_chat_credentials",
-    "gallery": "gallary.roleplay-chat.com"
+    "gallery": "gallary.roleplay-chat.com",
+    "galleryImagePositions": [
+      1,
+      2,
+      3
+    ]
   },
   "rights": {
     "adultOnly": true,

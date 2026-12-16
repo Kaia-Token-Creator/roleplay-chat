@@ -55,17 +55,21 @@ def prompts(m):
         for style in ("Elegant waist-up cinematic editorial.", "Full-body fashion portrait with a different pose and appropriate setting.", "Expressive three-quarter portrait, distinct lighting and outfit details.")
     ]
 
-def write_image(raw, full, thumb):
+def write_image(raw, full, thumb, *, position):
     from PIL import Image, ImageOps
     with Image.open(io.BytesIO(raw)) as im:
         if im.width * 16 != im.height * 9:
             raise ValueError("Image API did not return requested 9:16 aspect ratio")
         pic = ImageOps.exif_transpose(im).convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
-        from watermark import apply_watermark
-        pic = apply_watermark(pic, SETTINGS["image"]["watermark"], ROOT)
+        if position in SETTINGS["image"]["watermark"]["positions"]:
+            from watermark import apply_watermark
+            pic = apply_watermark(pic, SETTINGS["image"]["watermark"], ROOT)
         pic.save(full, "WEBP", quality=90)
-        pic.thumbnail((270,480),Image.Resampling.LANCZOS)
-        pic.save(thumb,"WEBP",quality=80)
+        if position in SETTINGS["publish"]["galleryImagePositions"]:
+            pic.thumbnail((270,480),Image.Resampling.LANCZOS)
+            pic.save(thumb,"WEBP",quality=80)
+        else:
+            thumb.unlink(missing_ok=True)
 
 def generate(m, out, execute):
     p = prompts(m)
@@ -94,16 +98,18 @@ def generate(m, out, execute):
         full,thumb=out/f"image{i}.webp",out/f"thumb{i}.webp"
         prev=state["usage"].get(str(i))
         if prev:
-            if prev.get("status")=="done" and full.is_file() and thumb.is_file():
+            if prev.get("status")=="done" and full.is_file() and (i == 0 or thumb.is_file()):
+                if i == 0 and prev.get("watermarked") is not False:
+                    raise RuntimeError("Legacy profile may contain a watermark; replace with a clean video-only profile before continuing")
                 continue
             raise RuntimeError("Previous image request is incomplete; inspect billing and output before manually resetting it")
         state["usage"][str(i)]={"status":"requested"}
         save()
         result=client.images.edit(model=SETTINGS["image"]["model"],image=("original."+ext,ref,"image/"+("jpeg" if ext=="jpg" else ext)),prompt=prompt,quality="medium",size="1152x2048",n=1,output_format="webp")
         raw=base64.b64decode(result.data[0].b64_json,validate=True)
-        write_image(raw,full,thumb)
+        write_image(raw,full,thumb,position=i)
         usage=getattr(result,"usage",None)
-        state["usage"][str(i)]={"status":"done","tokens":usage.model_dump() if usage is not None else None}
+        state["usage"][str(i)]={"status":"done","watermarked":i in SETTINGS["image"]["watermark"]["positions"],"tokens":usage.model_dump() if usage is not None else None}
         save()
     metadata={k:m[k] for k in ("id","idol","group_name","concept","title","tags","rights_reference","distribution_approved")}
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2))

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 );
 CREATE TABLE IF NOT EXISTS images (
  id TEXT PRIMARY KEY, episode_id TEXT NOT NULL REFERENCES episodes(id),
- kind TEXT NOT NULL CHECK(kind IN ('profile','concept')), position INTEGER NOT NULL,
+ kind TEXT NOT NULL CHECK(kind = 'concept'), position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 3),
  object_key TEXT NOT NULL, thumb_key TEXT NOT NULL,
  UNIQUE(episode_id,position)
 );

@@ -1,4 +1,4 @@
-"""Publish four reviewed generated assets to Gallary; no social publishing."""
+"""Publish three reviewed concept assets to Gallary; no social publishing."""
 import argparse
 import contextlib
 import json
@@ -25,7 +25,7 @@ def main():
             head+=f'; filename="{filename}"\r\nContent-Type: image/webp'
         parts.extend((head.encode()+b"\r\n\r\n",body,b"\r\n"))
     add("metadata",json.dumps(meta).encode())
-    for i in range(4):
+    for i in (1, 2, 3):
         for kind in ("image","thumb"):
             name=f"{kind}{i}"
             add(name,(a.episode/(name+".webp")).read_bytes(),name+".webp")

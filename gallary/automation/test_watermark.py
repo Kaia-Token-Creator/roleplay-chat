@@ -2,7 +2,9 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from watermark import apply_watermark
-from generate import ROOT, SETTINGS
+from generate import ROOT, SETTINGS, write_image
+import io
+import tempfile
 
 class WatermarkTests(unittest.TestCase):
     def test_logo_and_position(self):
@@ -14,6 +16,24 @@ class WatermarkTests(unittest.TestCase):
         self.assertEqual(result.size,im.size)
         self.assertEqual(result.getpixel((500,500)),im.getpixel((500,500)))
         self.assertNotEqual(result.getpixel((160,1860)),im.getpixel((160,1860)))
+
+    def test_profile_is_clean_and_has_no_thumbnail(self):
+        im=Image.new("RGB",(1080,1920),(180,180,180))
+        raw=io.BytesIO()
+        im.save(raw,format="PNG")
+        with tempfile.TemporaryDirectory() as d:
+            full=Path(d)/"image0.webp"
+            thumb=Path(d)/"thumb0.webp"
+            write_image(raw.getvalue(),full,thumb,position=0)
+            self.assertFalse(thumb.exists())
+            with Image.open(full) as out:
+                self.assertEqual(out.size, im.size)
+                self.assertLess(max(abs(a-b) for a,b in zip(out.getpixel((160,1860)),im.getpixel((160,1860)))),5)
+            for i in (1,2,3):
+                write_image(raw.getvalue(),full,thumb,position=i)
+                self.assertTrue(thumb.is_file())
+                with Image.open(full) as out:
+                    self.assertGreater(max(abs(a-b) for a,b in zip(out.getpixel((160,1860)),im.getpixel((160,1860)))),10)
 
 if __name__=="__main__":
     unittest.main()

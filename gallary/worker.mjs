@@ -15,11 +15,12 @@ async function publish(req,env){
  if(!m||!idOk(m.id)||!str(m.idol,100)||!str(m.group_name,100)||!str(m.concept,100)||!str(m.title,250)||!str(m.rights_reference,2000)||m.distribution_approved!==true||!Array.isArray(m.tags)||m.tags.length>30||m.tags.some(t=>!str(t,80)))return json({error:'Invalid metadata or missing distribution approval'},400);
  const old=await env.DB.prepare('SELECT id FROM episodes WHERE id=?').bind(m.id).first();
  if(old)return json({id:m.id,alreadyPublished:true});
+ if(form.has('image0')||form.has('thumb0'))return json({error:'Profile image is video-only; do not upload it'},400);
  const entries=[];
- for(let i=0;i<4;i++){
+ for(let i=1;i<=3;i++){
   const full=form.get('image'+i),thumb=form.get('thumb'+i);
-  for(const f of [full,thumb])if(!(f instanceof File)||f.type!=='image/webp'||f.size<16||f.size>6000000)return json({error:'Expected four WebP images and thumbnails'},400);
-  entries.push({full,thumb,id:m.id+'-'+i,position:i,kind:i===0?'profile':'concept'});
+  for(const f of [full,thumb])if(!(f instanceof File)||f.type!=='image/webp'||f.size<16||f.size>6000000)return json({error:'Expected three concept WebP images and thumbnails'},400);
+  entries.push({full,thumb,id:m.id+'-'+i,position:i,kind:'concept'});
  }
  const prefix=m.id+'/'+crypto.randomUUID();const written=[];
  try{
@@ -30,7 +31,7 @@ async function publish(req,env){
   }
   await env.DB.batch([env.DB.prepare('INSERT INTO episodes VALUES(?,?,?,?,?,?,?,?)').bind(m.id,m.idol,m.group_name,m.concept,m.title,JSON.stringify(m.tags),Date.now(),m.rights_reference),...entries.map(e=>env.DB.prepare('INSERT INTO images VALUES(?,?,?,?,?,?)').bind(e.id,m.id,e.kind,e.position,e.key,e.thumbKey))]);
  }catch(err){await Promise.allSettled(written.map(k=>env.IMAGES.delete(k)));throw err}
- return json({id:m.id,images:4},201)
+ return json({id:m.id,images:3},201)
 }
 export default {async fetch(req,env){
  try{
@@ -39,16 +40,16 @@ export default {async fetch(req,env){
   if(p==='/api/images'&&req.method==='GET'){
    const q=(u.searchParams.get('q')||'').trim().slice(0,120).toLowerCase();
    const id=u.searchParams.get('id');
-   if(id){if(!idOk(id))return json({error:'Invalid id'},400);const r=await env.DB.prepare(queryRows+' WHERE i.id=?').bind(id).first();return r?json(publicRow(r)):json({error:'Not found'},404)}
+   if(id){if(!idOk(id))return json({error:'Invalid id'},400);const r=await env.DB.prepare(queryRows+" WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3 AND i.id=?").bind(id).first();return r?json(publicRow(r)):json({error:'Not found'},404)}
    const raw=Number(u.searchParams.get('offset')||0),offset=Number.isSafeInteger(raw)?Math.max(0,Math.min(1000000,raw)):0;
    const parts=q.split(/\s+/).filter(Boolean).slice(0,8);
    const where=parts.map(()=>"(instr(lower(e.idol||' '||e.group_name||' '||e.title||' '||e.concept||' '||e.tags||' '||i.kind),?)>0)").join(' AND ');
-   const rows=await env.DB.prepare(queryRows+(where?' WHERE '+where:'')+' ORDER BY e.created_at DESC,e.id DESC,i.position LIMIT 31 OFFSET ?').bind(...parts,offset).all();
+   const rows=await env.DB.prepare(queryRows+" WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3"+(where?' AND '+where:'')+' ORDER BY e.created_at DESC,e.id DESC,i.position LIMIT 31 OFFSET ?').bind(...parts,offset).all();
    return json({items:rows.results.slice(0,30).map(publicRow),next:rows.results.length>30?offset+30:null})
   }
   if(p.startsWith('/media/')&&req.method==='GET'){
    const id=p.slice(7);if(!idOk(id))return new Response('Not found',{status:404});
-   const r=await env.DB.prepare('SELECT object_key,thumb_key FROM images WHERE id=?').bind(id).first();if(!r)return new Response('Not found',{status:404});
+   const r=await env.DB.prepare("SELECT object_key,thumb_key FROM images WHERE kind='concept' AND position BETWEEN 1 AND 3 AND id=?").bind(id).first();if(!r)return new Response('Not found',{status:404});
    const obj=await env.IMAGES.get(u.searchParams.has('thumb')?r.thumb_key:r.object_key);if(!obj)return new Response('Not found',{status:404});
    const h=new Headers({...headers,'Content-Type':'image/webp','Cache-Control':'public,max-age=300','ETag':obj.httpEtag});
    if(u.searchParams.has('download'))h.set('Content-Disposition','attachment; filename="'+id+'.webp"');
@@ -56,12 +57,12 @@ export default {async fetch(req,env){
   }
   if(p==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /api/admin/\nSitemap: '+base+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
   if(p==='/sitemap.xml'){
-   const r=await env.DB.prepare('SELECT id FROM images ORDER BY rowid DESC LIMIT 49999').all();
+   const r=await env.DB.prepare("SELECT id FROM images WHERE kind='concept' AND position BETWEEN 1 AND 3 ORDER BY rowid DESC LIMIT 49999").all();
    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>'+base+'/</loc></url>'+r.results.map(x=>'<url><loc>'+xml(base+'/image/'+x.id)+'</loc><image:image><image:loc>'+xml(base+'/media/'+x.id)+'</image:loc></image:image></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml','Cache-Control':'public,max-age=300'}})
   }
   if(p.startsWith('/image/')&&req.method==='GET'){
    const id=p.slice(7);if(!idOk(id))return new Response('Not found',{status:404});
-   const r=await env.DB.prepare(queryRows+' WHERE i.id=?').bind(id).first();if(!r)return new Response('Not found',{status:404});
+   const r=await env.DB.prepare(queryRows+" WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3 AND i.id=?").bind(id).first();if(!r)return new Response('Not found',{status:404});
    const asset=await env.ASSETS.fetch(new Request(new URL('/index.html',u)));
    const html=(await asset.text()).replace('<title>K-POP WHAT IF | Gallary</title>','<title>'+xml(r.title)+' | Gallary</title><meta property="og:image" content="'+base+'/media/'+id+'"><link rel="canonical" href="'+base+'/image/'+id+'">');
    return new Response(html,{headers:{...headers,'Content-Type':'text/html;charset=utf-8'}})
