@@ -115,6 +115,44 @@ async function publish(req,env){
  }catch(err){await Promise.allSettled(written.map(k=>env.IMAGES.delete(k)));throw err}
  return json({id:m.id,images:3},201)
 }
+
+const siteName='K-POP Stars: WHAT IF?';
+const homeTitle=siteName+' | AI Fan Art & Photo Gallery';
+const homeDescription='Explore K-pop idol AI fan art, imaginative gender-swap and alternate-universe concept photos. Search by artist or group and download your favorite fictional portraits.';
+const photoWhere=" WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3";
+const canonicalFor=id=>base+'/image/'+encodeURIComponent(id);
+const photoFor=id=>base+'/media/'+encodeURIComponent(id);
+function seoData(row,latest){
+ const title=row?String(row.title)+' | '+siteName:homeTitle;
+ const description=row?('Explore '+row.idol+' ('+row.group_name+') as '+row.concept+' in fictional K-pop AI fan art. Concept photo '+row.position+' of 3. View and download the image. Not an official photograph.').slice(0,300):homeDescription;
+ const canonical=row?canonicalFor(row.id):base+'/';
+ const image=row?photoFor(row.id):latest?photoFor(latest.id):base+'/favicon-180.png';
+ const alt=row?row.idol+' · '+row.group_name+' · '+row.concept+' AI fan art':latest?latest.idol+' · '+latest.concept+' AI fan art':'Roleplay Chat gallery logo';
+ const jsonld=row?{"@context":"https://schema.org","@type":"ImageObject","name":title,"description":description,"contentUrl":image,"url":canonical,"caption":alt,"representativeOfPage":true,"creator":{"@type":"Organization","name":"Roleplay-chat.com","url":"https://roleplay-chat.com/"},"creditText":"AI-generated fictional fan art","datePublished":new Date(row.created_at).toISOString()}:
+ {"@context":"https://schema.org","@type":"WebSite","name":siteName,"url":base+"/","description":homeDescription,"inLanguage":"en","publisher":{"@type":"Organization","name":"Roleplay-chat.com","url":"https://roleplay-chat.com/","sameAs":["https://www.youtube.com/@KpopStarsWhatIf"]}};
+ const attr=xml;
+ return '<title>'+xml(title)+'</title>\n<meta name="description" content="'+attr(description)+'">\n<meta name="robots" content="index,follow,max-image-preview:large">\n<link rel="canonical" href="'+attr(canonical)+'">\n'+
+ Object.entries({'og:type':row?'website':'website','og:site_name':siteName,'og:locale':'en_US','og:title':title,'og:description':description,'og:url':canonical,'og:image':image,'og:image:alt':alt}).map(([k,v])=>'<meta property="'+k+'" content="'+attr(v)+'">').join('\n')+'\n'+
+ Object.entries({'twitter:card':'summary_large_image','twitter:title':title,'twitter:description':description,'twitter:image':image,'twitter:image:alt':alt}).map(([k,v])=>'<meta name="'+k+'" content="'+attr(v)+'">').join('\n')+'\n<script type="application/ld+json">'+JSON.stringify(jsonld).replace(/</g,'\\u003c')+'</script>';
+}
+function tileMarkup(row){
+ const href='/image/'+encodeURIComponent(row.id),image='/media/'+encodeURIComponent(row.id)+'?thumb=1',alt=row.idol+' · '+row.group_name+' · '+row.concept+' AI fan art';
+ return '<article class="tile"><a class="open-photo" href="'+xml(href)+'"><img width="270" height="480" loading="lazy" src="'+xml(image)+'" alt="'+xml(alt)+'"></a><span class="tile-caption">'+xml(row.idol+' · '+row.concept)+'</span></article>';
+}
+function detailMarkup(row){
+ if(!row)return '';
+ const img='/media/'+encodeURIComponent(row.id);
+ return '<section class="seo-detail"><h2>'+xml(row.title)+'</h2><p>'+xml(row.idol+' · '+row.group_name+' · '+row.concept+' · Concept '+row.position+' of 3')+'</p><p class="disclaimer">Fictional AI fan art. Not an official photograph or endorsement.</p><noscript><img class="detail-photo" width="1080" height="1920" src="'+xml(img)+'" alt="'+xml(row.idol+' '+row.concept+' AI fan art')+'"><p class="detail-links"><a href="'+xml(img+'?download=1')+'" download>Download photo</a><a href="/">Browse more K-pop fan art</a></p></noscript></section>';
+}
+async function galleryPage(req,env,row=null){
+ const asset=await env.ASSETS.fetch(new Request(new URL('/index.html',req.url)));
+ if(!asset.ok)return asset;
+ const results=await env.DB.prepare(queryRows+photoWhere+' ORDER BY e.created_at DESC,e.id DESC,i.position LIMIT 30').all();
+ const list=results.results;
+ const html=(await asset.text()).replace(/<!-- SEO:START -->[\s\S]*?<!-- SEO:END -->/,()=>seoData(row,list[0])).replace('<!-- GALLERY:START --><!-- GALLERY:END -->',()=>list.map(tileMarkup).join('')).replace('<!-- DETAIL:START --><!-- DETAIL:END -->',()=>detailMarkup(row));
+ return new Response(html,{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Cache-Control':'public,max-age=60'}});
+}
+
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url),p=u.pathname;
@@ -145,18 +183,17 @@ export default {async fetch(req,env){
    if(u.searchParams.has('download'))h.set('Content-Disposition','attachment; filename="'+id+'.webp"');
    return new Response(obj.body,{headers:h})
   }
-  if(p==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /api/admin/\nDisallow: /admin/\nSitemap: '+base+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
+  if(p==='/robots.txt')return new Response('User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nSitemap: '+base+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain'}});
   if(p==='/sitemap.xml'){
-   const r=await env.DB.prepare("SELECT id FROM images WHERE kind='concept' AND position BETWEEN 1 AND 3 ORDER BY rowid DESC LIMIT 49999").all();
-   return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>'+base+'/</loc></url>'+r.results.map(x=>'<url><loc>'+xml(base+'/image/'+x.id)+'</loc><image:image><image:loc>'+xml(base+'/media/'+x.id)+'</image:loc></image:image></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml','Cache-Control':'public,max-age=300'}})
+   const r=await env.DB.prepare("SELECT i.id,e.created_at FROM images i JOIN episodes e ON e.id=i.episode_id WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3 ORDER BY e.created_at DESC,i.id LIMIT 49997").all();
+   return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>'+base+'/</loc></url><url><loc>'+base+'/privacy/</loc></url><url><loc>'+base+'/terms/</loc></url>'+r.results.map(x=>'<url><loc>'+xml(base+'/image/'+x.id)+'</loc><lastmod>'+new Date(x.created_at).toISOString()+'</lastmod><image:image><image:loc>'+xml(base+'/media/'+x.id)+'</image:loc></image:image></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml','Cache-Control':'public,max-age=300'}})
   }
   if(p.startsWith('/image/')&&req.method==='GET'){
    const id=p.slice(7);if(!idOk(id))return new Response('Not found',{status:404});
    const r=await env.DB.prepare(queryRows+" WHERE i.kind='concept' AND i.position BETWEEN 1 AND 3 AND i.id=?").bind(id).first();if(!r)return new Response('Not found',{status:404});
-   const asset=await env.ASSETS.fetch(new Request(new URL('/index.html',u)));
-   const html=(await asset.text()).replace('<title>K-POP WHAT IF | Gallary</title>','<title>'+xml(r.title)+' | Gallary</title><meta property="og:image" content="'+base+'/media/'+id+'"><link rel="canonical" href="'+base+'/image/'+id+'">');
-   return new Response(html,{headers:{...headers,'Content-Type':'text/html;charset=utf-8'}})
+   return await galleryPage(req,env,r)
   }
+  if((p==='/'||p==='/index.html')&&req.method==='GET')return await galleryPage(req,env);
   if(p.startsWith('/api/'))return json({error:'Not found'},404);
   return env.ASSETS.fetch(req)
  }catch(e){console.error(String(e));return json({error:'Service temporarily unavailable'},503)}

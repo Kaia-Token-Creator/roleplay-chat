@@ -8,3 +8,5 @@
 @media(max-width:360px){.photo-overlay{padding:5px;gap:3px}.photo-actions{gap:3px}.photo-icon{width:27px;height:27px}.photo-icon svg{width:15px;height:15px}.chat-link{min-height:27px;font-size:9px;padding:4px 5px}}
 
 @media(max-width:375px){#gallery{grid-template-columns:1fr}.tile .chat-link{font-size:12px;padding:7px 10px}.tile .photo-icon{width:36px;height:36px}.tile .photo-overlay{padding:8px}}
+
+.open-photo{text-decoration:none;color:inherit}.seo-detail{max-width:760px;margin:4px auto 22px;text-align:center}.seo-detail h2{font-size:clamp(20px,4vw,28px);line-height:1.25;margin:10px 0}.seo-detail p{color:#ccc;line-height:1.6;margin:8px 0}.seo-detail .disclaimer{font-size:12px}.seo-detail .detail-photo{display:block;width:min(100%,360px);margin:10px auto;border-radius:10px}.seo-detail .detail-links{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.seo-detail .detail-links a{color:#ffcc00}
