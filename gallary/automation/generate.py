@@ -76,7 +76,15 @@ def generate(m, out, execute):
     if not execute:
         print(json.dumps({"id": m["id"], "model": SETTINGS["image"]["model"], "quality":"medium", "requests":len(p), "api_size":"1152x2048", "output_size":SIZE}, indent=2))
         return
-    from openai import OpenAI
+    backend=os.environ.get("KPOP_IMAGE_BACKEND","worker")
+    if backend not in ("worker","direct"):raise ValueError("Unsupported image backend")
+    if backend=="worker":
+        from worker_image import health,image as worker_image
+        h=health()
+        if not h.get("paidGenerationEnabled") or h.get("model")!=SETTINGS["image"]["model"]:
+            raise RuntimeError("Worker generation not enabled or model mismatch; no paid request made")
+    else:
+        from openai import OpenAI
     out.mkdir(parents=True,exist_ok=True)
     ref = Path(m["reference"]).read_bytes()
     from PIL import Image
@@ -93,7 +101,7 @@ def generate(m, out, execute):
         tmp=statefile.with_suffix(".tmp")
         tmp.write_text(json.dumps(state,indent=2))
         tmp.replace(statefile)
-    client = OpenAI(max_retries=0)
+    client = OpenAI(max_retries=0) if backend=="direct" else None
     for i,prompt in enumerate(p):
         full,thumb=out/f"image{i}.webp",out/f"thumb{i}.webp"
         prev=state["usage"].get(str(i))
@@ -105,10 +113,14 @@ def generate(m, out, execute):
             raise RuntimeError("Previous image request is incomplete; inspect billing and output before manually resetting it")
         state["usage"][str(i)]={"status":"requested"}
         save()
-        result=client.images.edit(model=SETTINGS["image"]["model"],image=("original."+ext,ref,"image/"+("jpeg" if ext=="jpg" else ext)),prompt=prompt,quality="medium",size="1152x2048",n=1,output_format="webp")
-        raw=base64.b64decode(result.data[0].b64_json,validate=True)
+        if backend=="worker":
+            raw=worker_image(m,i,ref,ext)
+            usage=None # Worker stores API usage in its private R2 object metadata.
+        else:
+            result=client.images.edit(model=SETTINGS["image"]["model"],image=("original."+ext,ref,"image/"+("jpeg" if ext=="jpg" else ext)),prompt=prompt,quality="medium",size="1152x2048",n=1,output_format="webp")
+            raw=base64.b64decode(result.data[0].b64_json,validate=True)
+            usage=getattr(result,"usage",None)
         write_image(raw,full,thumb,position=i)
-        usage=getattr(result,"usage",None)
         state["usage"][str(i)]={"status":"done","watermarked":i in SETTINGS["image"]["watermark"]["positions"],"tokens":usage.model_dump() if usage is not None else None}
         save()
     metadata={k:m[k] for k in ("id","idol","group_name","gender","birth_date","features","profile_source","concept","title","tags","rights_reference","distribution_approved")}
