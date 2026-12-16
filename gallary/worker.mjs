@@ -4,7 +4,7 @@ const str=(v,n)=>typeof v==='string'&&v.trim().length&&v.length<=n;
 const idOk=v=>/^[a-zA-Z0-9_-]{1,100}$/.test(v);
 const base='https://gallary.roleplay-chat.com';
 const xml=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
-const queryRows="SELECT i.id,i.kind,i.position,e.title,e.id AS episode_id,e.idol,e.group_name,e.concept,e.tags,e.created_at FROM images i JOIN episodes e ON e.id=i.episode_id";
+const queryRows="SELECT i.id,i.kind,i.position,e.title,e.id AS episode_id,e.idol,e.group_name,e.concept,e.tags,e.created_at,e.rights_reference FROM images i JOIN episodes e ON e.id=i.episode_id";
 function publicRow(r){return {...r,tags:JSON.parse(r.tags),image:'/media/'+r.id,thumbnail:'/media/'+r.id+'?thumb=1',download:'/media/'+r.id+'?download=1'}}
 function hasToken(req,secret,minLength=32){
  const a=req.headers.get('Authorization')||'',b=typeof secret==='string'&&secret.length>=minLength?'Bearer '+secret:'';
@@ -47,6 +47,48 @@ async function adminStatus(req,env){
  ]);
  return json({episodes:episodes.count,images:images.count,reports:reports.results.map(x=>({...JSON.parse(x.payload),updated_at:x.updated_at})),recent:recent.results});
 }
+// One owner-authorized public sample transfer. No private previews or credentials are served.
+const PUBLIC_SAMPLE="2026-12-16-male", TRANSFER_UNTIL=Date.parse("2026-12-18T00:00:00+09:00");
+const sampleKey=name=>"public-sample/"+PUBLIC_SAMPLE+"/"+name;
+const sampleTypes={"short.mp4":"video/mp4","thumbnail.jpg":"image/jpeg","metadata.json":"application/json","ready":"application/json"};
+const sampleLimits={"short.mp4":65*1048576,"thumbnail.jpg":2*1048576,"metadata.json":32768,"ready":4096};
+const digest=async bytes=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function sampleTransfer(req,env,p){
+ const m=/^\/api\/(admin\/public-sample|public-sample)\/(2026-12-16-male)\/(short\.mp4|thumbnail\.jpg|metadata\.json|ready)$/.exec(p);
+ if(!m||Date.now()>=TRANSFER_UNTIL)return json({error:"Not found"},404);
+ const [,mode,id,name]=m;
+ if(mode.startsWith("admin")){
+  if(!authorized(req,env))return json({error:"Unauthorized"},401);
+  if(req.method!=="PUT")return json({error:"Method"},405);
+  if(Number(req.headers.get("Content-Length")||0)>sampleLimits[name])return json({error:"Too large"},413);
+  const bytes=new Uint8Array(await req.arrayBuffer());
+  if(!bytes.length||bytes.length>sampleLimits[name])return json({error:"Too large"},413);
+  const sha=await digest(bytes);
+  const existing=await env.IMAGES.head(sampleKey(name));
+  if(existing)return existing.customMetadata?.sha===sha?json({ok:true,cached:true}):json({error:"Immutable transfer asset"},409);
+  if(await env.IMAGES.head(sampleKey("ready")))return json({error:"Already released"},409);
+  if(name==="short.mp4"&&String.fromCharCode(...bytes.slice(4,8))!=="ftyp")return json({error:"Expected MP4"},400);
+  if(name==="thumbnail.jpg"&&(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255))return json({error:"Expected JPEG"},400);
+  if(name==="metadata.json"){
+   let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid metadata"},400)}
+   if(d?.id!==id||d.private_preview===true||d.distribution_approved!==true||d.publication_basis!=="owner_requested_public_fan_art_with_licensed_reference_not_subject_consent"||!str(d.title,250)||!str(d.source_url,500)||!str(d.source_credit,240)||!str(d.source_license,80))return json({error:"Invalid public sample metadata"},400);
+  }
+  if(name==="ready"){
+   let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid manifest"},400)}
+   if(d?.id!==id)return json({error:"Invalid manifest"},400);
+   for(const item of ["short.mp4","thumbnail.jpg","metadata.json"]){
+    const h=await env.IMAGES.head(sampleKey(item));
+    if(!h||h.customMetadata?.sha!==d.assets?.[item]?.sha256||h.size!==d.assets[item].bytes)return json({error:"Incomplete transfer"},409);
+   }
+  }
+  const stored=await env.IMAGES.put(sampleKey(name),bytes,{onlyIf:{etagDoesNotMatch:"*"},customMetadata:{sha},httpMetadata:{contentType:sampleTypes[name]}});
+  return stored?json({ok:true}):json({error:"Concurrent transfer"},409);
+ }
+ if(req.method!=="GET")return json({error:"Method"},405);
+ if(!await env.IMAGES.head(sampleKey("ready")))return json({error:"Not ready"},404);
+ const o=await env.IMAGES.get(sampleKey(name));
+ return o?new Response(o.body,{headers:{...headers,"Content-Type":sampleTypes[name],"Content-Length":String(o.size),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}}):json({error:"Not found"},404);
+}
 async function publish(req,env){
  if(!authorized(req,env))return json({error:'Unauthorized'},401);
  const len=Number(req.headers.get('Content-Length')||0);
@@ -76,6 +118,7 @@ async function publish(req,env){
 export default {async fetch(req,env){
  try{
   const u=new URL(req.url),p=u.pathname;
+  if(p.startsWith('/api/admin/public-sample/')||p.startsWith('/api/public-sample/'))return await sampleTransfer(req,env,p);
   if(p==='/api/admin/ingest-health'&&req.method==='GET'){
    if(!authorized(req,env))return json({error:'Unauthorized'},401);
    await env.DB.prepare('SELECT COUNT(*) AS count FROM episodes').first();

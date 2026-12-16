@@ -25,9 +25,13 @@ def request(path,data,content_type):
         result=json.load(r)
         if not result.get("ok"):raise RuntimeError("Gallery transfer rejected")
 def stage_youtube(episode,m):
+    # Only the final public metadata is transferred; no original photo, local paths or private research excerpts.
+    meta=json.loads((episode/"metadata.json").read_text())
+    meta={k:v for k,v in meta.items() if k!="feature_sources"}
+    public_meta=json.dumps(meta,ensure_ascii=False).encode()
     assets={}
     for name,ctype in (("short.mp4","video/mp4"),("thumbnail.jpg","image/jpeg"),("metadata.json","application/json")):
-        raw=(episode/name).read_bytes()
+        raw=public_meta if name=="metadata.json" else (episode/name).read_bytes()
         request("/api/admin/public-sample/"+SLOT+"/"+name,raw,ctype)
         assets[name]={"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw)}
     request("/api/admin/public-sample/"+SLOT+"/ready",json.dumps({"id":SLOT,"assets":assets}).encode(),"application/json")
