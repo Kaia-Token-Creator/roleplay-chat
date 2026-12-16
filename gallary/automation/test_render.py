@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image, ImageChops
-from render import cover, profile_pages, concept_phrase, render, W,H, theme_for, THEMES, end_card
+from render import cover, profile_pages, concept_phrase, render, W,H, theme_for, THEMES, end_card, episode_title, revealed
 
 def metadata():
     return {"id":"synthetic-test","idol":"Sample Star","korean_name":"Sample Name","group_name":"SAMPLE GROUP","gender":"male","birth_date":"2000-01-01","concept":"knight","features":["A fictional performer used only for software testing."],"distribution_approved":False}
@@ -17,6 +17,13 @@ class RenderTests(unittest.TestCase):
         self.assertIsNotNone(ImageChops.difference(cover(m,p),p).getbbox())
         self.assertIn("Korean name: Sample Name",profile_pages(m)[0])
         self.assertEqual(concept_phrase({**m,"concept":"gender swap"}),"a woman")
+    def test_title_and_reveal_counter(self):
+        m={**metadata(),"idol":"Jung Wooyoung","group_name":"Ateez","concept":"gender swap"}
+        self.assertEqual(episode_title(m),"What if Jung Wooyoung were a woman? : Ateez Jung Wooyoung + Profile")
+        p=Image.new("RGB",(W,H),"#78699f")
+        a,b=revealed(p,1),revealed(p,2)
+        self.assertNotEqual(a.crop((50,135,298,247)).tobytes(),b.crop((50,135,298,247)).tobytes())
+        self.assertEqual(a.getpixel((950,120)),p.getpixel((950,120)))
     def test_color_rotation(self):
         import datetime as dt
         from PIL import ImageColor

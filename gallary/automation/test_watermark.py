@@ -15,7 +15,15 @@ class WatermarkTests(unittest.TestCase):
         result=apply_watermark(im,cfg,ROOT)
         self.assertEqual(result.size,im.size)
         self.assertEqual(result.getpixel((500,500)),im.getpixel((500,500)))
-        self.assertNotEqual(result.getpixel((160,1860)),im.getpixel((160,1860)))
+        self.assertEqual(cfg["position"],"top_right")
+        self.assertGreater(cfg["widthFraction"],.25)
+        from PIL import ImageChops
+        diff=ImageChops.difference(result,im).getbbox()
+        self.assertIsNotNone(diff)
+        self.assertGreaterEqual(diff[0],600)
+        self.assertLess(diff[3],240)
+        self.assertGreater(diff[2]-diff[0],300)
+        self.assertEqual(result.getpixel((160,1860)),im.getpixel((160,1860)))
 
     def test_profile_is_clean_and_has_no_thumbnail(self):
         im=Image.new("RGB",(1080,1920),(180,180,180))
@@ -28,12 +36,12 @@ class WatermarkTests(unittest.TestCase):
             self.assertFalse(thumb.exists())
             with Image.open(full) as out:
                 self.assertEqual(out.size, im.size)
-                self.assertLess(max(abs(a-b) for a,b in zip(out.getpixel((160,1860)),im.getpixel((160,1860)))),5)
+                self.assertLess(max(abs(a-b) for a,b in zip(out.getpixel((840,65)),im.getpixel((840,65)))),5)
             for i in (1,2,3):
                 write_image(raw.getvalue(),full,thumb,position=i)
                 self.assertTrue(thumb.is_file())
                 with Image.open(full) as out:
-                    self.assertGreater(max(abs(a-b) for a,b in zip(out.getpixel((160,1860)),im.getpixel((160,1860)))),10)
+                    self.assertGreater(max(abs(a-b) for a,b in zip(out.getpixel((840,65)),im.getpixel((840,65)))),10)
 
 if __name__=="__main__":
     unittest.main()

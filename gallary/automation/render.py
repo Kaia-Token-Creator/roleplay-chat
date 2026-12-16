@@ -81,6 +81,17 @@ def concept_phrase(m):
         return "a student" if m.get("birth_date") and age_years(m)<18 else "a university student"
     return ("an " if c[0].lower() in "aeiou" else "a ")+c
 
+def episode_title(m):
+    name=m["idol"]
+    group=m["group_name"]
+    question="What if "+name+" were "+concept_phrase(m)+"?"
+    title=question+" : "+group+" "+name+" + Profile"
+    if len(title)<=100:return title
+    # Preserve the hook and profile suffix even for unusually long names.
+    title=question+" : "+group+" + Profile"
+    if len(title)<=100:return title
+    return question[:88].rstrip()+" + Profile"
+
 def display_name(m):
     name=m["idol"]
     k=m.get("korean_name","").strip()
@@ -110,14 +121,32 @@ def cover(m,pic,theme=None):
     t=theme or theme_for(m)
     canvas=pic.copy().convert("RGB")
     d=ImageDraw.Draw(canvas,"RGBA")
-    d.rounded_rectangle((85,120,995,345),radius=35,fill=rgba(t["card"],235))
-    y=centered(d,m["group_name"],155,70,t["accent"],width=820,max_lines=1,theme=t)
-    centered(d,display_name(m),y+8,64,width=820,max_lines=2,theme=t)
+    # Leave the upper-right watermark clear; the disclosure stays compact on the left.
+    d.text((65,53),"AI FAN ART",font=font(28),fill=t["text"],stroke_width=2,stroke_fill=t["background"])
+    def block(text,size,width,max_lines):
+        for sz in range(size,23,-2):
+            f=font(sz); lines=wrap(d,text,f,width)
+            if len(lines)<=max_lines:return f,lines,int(sz*1.15)
+        return f,lines,int(sz*1.15)
+    def draw_block(spec,y,color):
+        f,lines,step=spec
+        for line in lines:
+            d.text((W//2,y),line,font=f,fill=color,anchor="mt",stroke_width=1,stroke_fill=t["background"])
+            y+=step
+        return y
+    g=block(m["group_name"],94,950,1)
+    n=block(display_name(m),90,950,2)
+    top=145;top_end=top+48+g[2]*len(g[1])+n[2]*len(n[1])+8
+    d.rounded_rectangle((38,top,1042,top_end),radius=36,fill=rgba(t["card"],235))
+    y=draw_block(g,top+22,t["accent"])
+    draw_block(n,y+8,t["text"])
     question_overlay(d,pic,t)
-    d.rounded_rectangle((74,1250,1006,1680),radius=42,fill=rgba(t["card"],245))
-    y=centered(d,"What if "+m["idol"]+" were "+concept_phrase(m)+"?",1300,76,width=850,max_lines=3,theme=t)
-    centered(d,"+ IDOL PROFILE",max(1550,y+12),45,t["accent"],max_lines=1,theme=t)
-    centered(d,"AI FAN ART",95,28,t["text"],max_lines=1,theme=t)
+    q=block("What if "+m["idol"]+" were "+concept_phrase(m)+"?",100,940,3)
+    p=block("+ IDOL PROFILE",58,940,1)
+    bottom=1680; top=bottom-(q[2]*len(q[1])+p[2]+76)
+    d.rounded_rectangle((38,top,1042,bottom),radius=42,fill=rgba(t["card"],245))
+    y=draw_block(q,top+30,t["text"])
+    draw_block(p,y+12,t["accent"])
     return canvas
 
 def profile_pages(m):
@@ -170,8 +199,9 @@ def revealed(pic,i,theme=None):
     t=theme or DEFAULT_THEME
     im=pic.copy().convert("RGB")
     d=ImageDraw.Draw(im,"RGBA")
-    d.rounded_rectangle((65,86,355,150),radius=20,fill=rgba(t["card"],230))
-    d.text((85,103),f"AI FAN ART  {i}/3",font=font(28),fill=t["text"])
+    d.rounded_rectangle((50,75,298,247),radius=24,fill=rgba(t["card"],235))
+    d.text((174,92),"AI FAN ART",font=font(28),fill=t["text"],anchor="mt")
+    d.text((174,143),f"{i}/3",font=font(86),fill=t["highlight"],anchor="mt",stroke_width=2,stroke_fill=t["background"])
     return im
 
 def end_card(theme=None):

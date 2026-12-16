@@ -7,7 +7,7 @@ from generate import generate,validate
 from age_style import eligible_concepts
 from select_idol import selection_weight
 from profile_facts import research
-from render import render,concept_phrase,font
+from render import render,concept_phrase,font,episode_title
 from refresh_trends import atomic
 from gallery_report import send
 from gallery_auth import ingest_token
@@ -65,7 +65,7 @@ def main():
                 m={**r,"id":SLOT,"concept":concept,"private_preview":False,"distribution_approved":True,
                    "publication_basis":"owner_requested_public_fan_art_with_licensed_reference_not_subject_consent",
                    "tags":[r["idol"],r["group_name"],"KPOP","AI fan art",concept]}
-                m["title"]=r["group_name"]+" "+r["idol"]+": What if "+r["idol"]+" were "+concept_phrase(m)+"? + Idol Profile"
+                m["title"]=episode_title(m)
                 validate(m);break
             if m is None:raise RuntimeError("No current licensed candidate with enough fan facts")
             atomic(mf,m)

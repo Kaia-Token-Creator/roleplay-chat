@@ -24,8 +24,8 @@
     "maxAttemptsPerImage": 3,
     "watermark": {
       "asset": "assets/roleplay-watermark.png",
-      "position": "bottom_left",
-      "widthFraction": 0.25,
+      "position": "top_right",
+      "widthFraction": 0.4,
       "marginFraction": 0.03,
       "opacity": 0.95,
       "positions": [

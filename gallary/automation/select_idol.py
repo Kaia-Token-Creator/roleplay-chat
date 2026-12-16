@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from generate import SETTINGS,validate
 from age_style import eligible_concepts
-from render import concept_phrase
+from render import concept_phrase,episode_title
 
 KST=ZoneInfo("Asia/Seoul")
 
@@ -53,7 +53,7 @@ def manifest(row,day,gender,concept):
     m={**row,"id":day.isoformat()+"-"+gender,"concept":concept}
     name=m["idol"]; korean=m.get("korean_name","").strip()
     if korean and korean.casefold()!=name.casefold():name+=" ("+korean+")"
-    m["title"]=m["group_name"]+" "+name+": What if "+m["idol"]+" were "+concept_phrase(m)+"? + Idol Profile"
+    m["title"]=episode_title(m)
     m["tags"]=list(dict.fromkeys([m["idol"],m["group_name"],concept,concept_phrase(m),"KPOP","AI fan art","What If",gender]+([korean] if korean else [])))
     from profile_facts import research
     return validate(research(m))
