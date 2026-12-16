@@ -63,7 +63,11 @@
     "endSeconds": 5,
     "endAd": "Free AI fan art · gallary.roleplay-chat.com",
     "disclosure": "AI-generated fictional fan art",
-    "profileImagePosition": 0
+    "profileImagePosition": 0,
+    "transitionSeconds": 2,
+    "profileCharsPerSecond": 22,
+    "profileHoldSeconds": 1.5,
+    "fps": 30
   },
   "publish": {
     "youtube": {

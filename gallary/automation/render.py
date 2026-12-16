@@ -1,0 +1,210 @@
+"""Render a vertical K-POP What If episode from reviewed generated images. No network or AI calls."""
+import argparse
+import json
+import math
+import os
+import shutil
+import subprocess
+import tempfile
+import wave
+from array import array
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
+
+ROOT=Path(__file__).resolve().parent
+SETTINGS=json.loads((ROOT/"settings.json").read_text())
+W,H=1080,1920
+PINK="#ff60c3"
+GOLD="#ffcc00"
+WHITE="#ffffff"
+BG="#13101d"
+
+def font(size,bold=True):
+    env=os.environ.get("KPOP_FONT_BOLD" if bold else "KPOP_FONT_REGULAR")
+    filename="DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+    return ImageFont.truetype(env or filename,size)
+
+def wrap(draw,text,f,width):
+    lines=[]
+    for paragraph in str(text).splitlines() or [""]:
+        line=""
+        for word in paragraph.split():
+            test=(line+" "+word).strip()
+            if draw.textlength(test,font=f)<=width:
+                line=test
+            else:
+                if line: lines.append(line)
+                line=""
+                for ch in word:
+                    if line and draw.textlength(line+ch,font=f)>width:
+                        lines.append(line);line=""
+                    line+=ch
+        lines.append(line)
+    return lines
+
+def centered(draw,text,y,size,color=WHITE,width=880,max_lines=4):
+    for sz in range(size,23,-2):
+        f=font(sz)
+        lines=wrap(draw,text,f,width)
+        if len(lines)<=max_lines:break
+    for line in lines:
+        draw.text((W//2,y),line,font=f,fill=color,anchor="mt",stroke_width=1,stroke_fill="#160c20")
+        y+=int(sz*1.25)
+    return y
+
+def concept_phrase(m):
+    c=m["concept"]
+    if c=="gender swap":return "a woman" if m["gender"]=="male" else "a man"
+    if c=="royalty":return "a king" if m["gender"]=="male" else "a queen"
+    if c.startswith("politician"):return "a fictional politician"
+    if c=="student":return "a university student"
+    return ("an " if c[0].lower() in "aeiou" else "a ")+c
+
+def display_name(m):
+    name=m["idol"]
+    k=m.get("korean_name","").strip()
+    if k and k.casefold()!=name.casefold(): name+=" ("+k+")"
+    return name
+
+def cover(m,pic):
+    canvas=pic.copy().convert("RGB")
+    # Hide the upper portrait with a large soft blur and a question mark.
+    # The first concept prompt puts the face in the upper central part.
+    region=(0,0,W,1120)
+    canvas.paste(canvas.crop(region).filter(ImageFilter.GaussianBlur(85)),region[:2])
+    d=ImageDraw.Draw(canvas,"RGBA")
+    d.rounded_rectangle((85,120,995,490),radius=35,fill=(13,8,22,215))
+    y=centered(d,m["group_name"],155,70,PINK,width=820,max_lines=1)
+    centered(d,display_name(m),y+8,64,width=820,max_lines=2)
+    d.text((540,795),"?",font=font(400),anchor="mm",fill=GOLD,stroke_width=15,stroke_fill="#171021")
+    d.rounded_rectangle((74,1250,1006,1680),radius=42,fill=(12,8,20,235))
+    y=centered(d,"What if "+m["idol"]+" were "+concept_phrase(m)+"?",1300,76,width=850,max_lines=3)
+    centered(d,"+ IDOL PROFILE",max(1550,y+12),45,PINK,max_lines=1)
+    centered(d,"AI FAN ART",95,28,WHITE,max_lines=1)
+    return canvas
+
+def profile_pages(m):
+    probe=ImageDraw.Draw(Image.new("RGB",(W,H)))
+    f=font(44,False)
+    facts=["Group: "+m["group_name"],"Name: "+m["idol"]]
+    k=m.get("korean_name","").strip()
+    if k and k.casefold()!=m["idol"].casefold():facts.append("Korean name: "+k)
+    facts.append("Born: "+m["birth_date"])
+    facts.extend("• "+x for x in m["features"])
+    lines=[]
+    for item in facts:lines.extend(wrap(probe,item,f,890))
+    return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
+
+def profile_frame(pic,full_text,visible,page,total):
+    im=Image.new("RGB",(W,H),BG)
+    # Full portrait fits without cropping; blurred backdrop fills the sides.
+    top=pic.resize((W,H)).crop((0,0,W,980)).filter(ImageFilter.GaussianBlur(40))
+    im.paste(top,(0,0))
+    portrait=ImageOps.contain(pic,(W,1040),Image.Resampling.LANCZOS)
+    im.paste(portrait,((W-portrait.width)//2,0))
+    d=ImageDraw.Draw(im)
+    d.rectangle((0,1030,W,H),fill=BG)
+    d.text((88,1070),"IDOL PROFILE",font=font(49),fill=PINK)
+    d.text((990,1080),f"{page}/{total}",font=font(30),fill=WHITE,anchor="ra")
+    d.text((88,1138),"AI-recreated portrait",font=font(29,False),fill="#e2c9ea")
+    remaining=visible
+    for i,line in enumerate(full_text.split("\n")):
+        n=max(0,min(len(line),remaining))
+        d.text((88,1210+i*65),line[:n],font=font(44,False),fill=WHITE)
+        remaining-=len(line)+1
+    return im
+
+def interstitial(m,number=None):
+    im=Image.new("RGB",(W,H),BG)
+    d=ImageDraw.Draw(im)
+    for radius in (390,420,455):
+        d.ellipse((540-radius,960-radius,540+radius,960+radius),outline="#64356e",width=4)
+    if number is None:
+        centered(d,"Let's reimagine "+m["idol"]+" as "+concept_phrase(m)+"!",620,82,max_lines=5)
+    else:
+        d.text((540,950),str(number),font=font(420),fill=GOLD,anchor="mm",stroke_width=6,stroke_fill="#733c64")
+    centered(d,"K-POP WHAT IF?",260,60,PINK)
+    centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,WHITE,max_lines=1)
+    return im
+
+def revealed(pic,i):
+    im=pic.copy().convert("RGB")
+    d=ImageDraw.Draw(im,"RGBA")
+    d.rounded_rectangle((65,86,355,150),radius=20,fill=(15,9,24,180))
+    d.text((85,103),f"AI FAN ART  {i}/3",font=font(28),fill=WHITE)
+    return im
+
+def end_card():
+    im=Image.new("RGB",(W,H),BG)
+    d=ImageDraw.Draw(im)
+    centered(d,"K-POP WHAT IF?",330,80,PINK)
+    centered(d,"Which version is your favorite?",560,73,max_lines=3)
+    centered(d,"1, 2 or 3?",840,110,GOLD)
+    centered(d,"LIKE  •  COMMENT",1080,56,max_lines=2)
+    centered(d,"SHARE  •  SUBSCRIBE",1170,54,max_lines=2)
+    centered(d,"Turn on notifications!",1290,49)
+    ad=SETTINGS["video"]["endAd"].strip()
+    d.rounded_rectangle((70,1480,1010,1755),radius=35,fill="#30203f")
+    centered(d,ad,1530,44,GOLD,width=840,max_lines=4)
+    return im
+
+def audio(path,duration,events):
+    rate=24000
+    samples=array("h",[0])*int(math.ceil(duration*rate))
+    for at,kind in events:
+        freq,secs,amp={"key":(840,0.035,1100),"count":(530,0.16,4200),"reveal":(940,0.26,3400)}[kind]
+        start=round(at*rate)
+        for j in range(min(round(secs*rate),len(samples)-start)):
+            envelope=(1-j/(secs*rate))**2
+            value=int(amp*envelope*math.sin(2*math.pi*freq*j/rate))
+            samples[start+j]=max(-32767,min(32767,samples[start+j]+value))
+    with wave.open(str(path),"wb") as w:
+        w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(samples.tobytes())
+
+def render(episode):
+    m=json.loads((episode/"metadata.json").read_text())
+    for field in ("group_name","idol","gender","birth_date","concept","features"):
+        if not m.get(field):raise ValueError("Metadata missing "+field)
+    images=[]
+    for i in range(4):
+        with Image.open(episode/f"image{i}.webp") as pic:
+            if pic.size!=(W,H):raise ValueError("Expected 1080x1920 image "+str(i))
+            images.append(pic.convert("RGB"))
+    v=SETTINGS["video"]
+    first=cover(m,images[1]); first.save(episode/"thumbnail.jpg",quality=92,optimize=True)
+    if (episode/"thumbnail.jpg").stat().st_size>2_000_000:
+        first.save(episode/"thumbnail.jpg",quality=80,optimize=True)
+    if not shutil.which("ffmpeg"):raise RuntimeError("FFmpeg is required")
+    with tempfile.TemporaryDirectory(prefix="kpop-render-") as td:
+        tmp=Path(td); rows=[];elapsed=0.0;events=[]
+        def add(img,dur,sound=None):
+            nonlocal elapsed
+            p=tmp/f"{len(rows):05}.jpg";img.save(p,quality=89)
+            if sound:events.append((elapsed,sound))
+            rows.append((p,dur));elapsed+=dur
+        add(first,v["firstFrameSeconds"])
+        pages=profile_pages(m)
+        cps=v["profileCharsPerSecond"]
+        for n,page in enumerate(pages,1):
+            # Batch 2 characters per tick to limit temporary files.
+            for end in range(2,len(page)+2,2):
+                count=min(end,len(page))
+                add(profile_frame(images[0],page,count,n,len(pages)),2/cps,"key")
+            add(profile_frame(images[0],page,len(page),n,len(pages)),v["profileHoldSeconds"])
+        add(interstitial(m),v["transitionSeconds"])
+        for n in (3,2,1):add(interstitial(m,n),v["countdownSeconds"]/3,"count")
+        for i in (1,2,3):add(revealed(images[i],i),v["revealSecondsEach"],"reveal")
+        add(end_card(),v["endSeconds"])
+        timeline=tmp/"frames.txt"
+        timeline.write_text("ffconcat version 1.0\n"+"".join(f"file '{p.name}'\nduration {d:.8f}\n" for p,d in rows)+f"file '{rows[-1][0].name}'\n")
+        audio(tmp/"sound.wav",elapsed,events)
+        dest=episode/"short.tmp.mp4"
+        subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(timeline),"-i",str(tmp/"sound.wav"),"-vf",f"fps={v['fps']},format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-threads","2","-c:a","aac","-b:a","96k","-t",f"{elapsed:.3f}","-movflags","+faststart",str(dest)],check=True)
+        dest.replace(episode/"short.mp4")
+    print("Rendered",episode/"short.mp4",f"{elapsed:.2f} seconds; thumbnail from opening frame.")
+    return elapsed
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("episode",type=Path)
+    render(p.parse_args().episode)

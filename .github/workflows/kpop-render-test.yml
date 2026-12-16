@@ -1,0 +1,22 @@
+name: KPOP offline rendering tests
+on:
+  push:
+    branches: [feature/kpop-whatif-gallary]
+    paths: ['gallary/automation/**', '.github/workflows/kpop-render-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install offline rendering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python3 -m pip install 'Pillow>=11,<13'
+      - name: Test generation prompts, watermark and MP4 render
+        working-directory: gallary/automation
+        run: python3 -m unittest -v test_generate.py test_watermark.py test_render.py

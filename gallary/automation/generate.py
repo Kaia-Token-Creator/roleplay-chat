@@ -52,7 +52,7 @@ def prompts(m):
         concept = "a fictional alternate-universe statesperson in a neutral studio, no party, symbols, campaign or real-world endorsement"
     return [common + "Neutral modern studio profile, original styling and composition."] + [
         common + "Imagine the performer as " + concept + ". " + style
-        for style in ("Elegant waist-up cinematic editorial.", "Full-body fashion portrait with a different pose and appropriate setting.", "Expressive three-quarter portrait, distinct lighting and outfit details.")
+        for style in ("Elegant waist-up cinematic editorial, face centered in upper third with generous headroom.", "Full-body fashion portrait with a different pose and appropriate setting.", "Expressive three-quarter portrait, distinct lighting and outfit details.")
     ]
 
 def write_image(raw, full, thumb, *, position):
@@ -111,7 +111,8 @@ def generate(m, out, execute):
         usage=getattr(result,"usage",None)
         state["usage"][str(i)]={"status":"done","watermarked":i in SETTINGS["image"]["watermark"]["positions"],"tokens":usage.model_dump() if usage is not None else None}
         save()
-    metadata={k:m[k] for k in ("id","idol","group_name","concept","title","tags","rights_reference","distribution_approved")}
+    metadata={k:m[k] for k in ("id","idol","group_name","gender","birth_date","features","profile_source","concept","title","tags","rights_reference","distribution_approved")}
+    metadata["korean_name"]=m.get("korean_name","")
     (out/"metadata.json").write_text(json.dumps(metadata,indent=2))
     print("Four generated images ready for quality and rights review; no upload performed.")
 
