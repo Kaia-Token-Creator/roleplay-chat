@@ -24,6 +24,19 @@ class RenderTests(unittest.TestCase):
         a,b=revealed(p,1),revealed(p,2)
         self.assertNotEqual(a.crop((50,135,298,247)).tobytes(),b.crop((50,135,298,247)).tobytes())
         self.assertEqual(a.getpixel((950,120)),p.getpixel((950,120)))
+    def test_download_cta_on_all_three_reveals(self):
+        from unittest.mock import patch
+        from render import SETTINGS
+        p=Image.new("RGB",(W,H),"#78699f")
+        for theme in THEMES:
+            for i in (1,2,3):
+                with patch.dict(SETTINGS["video"],{"endAd":"Download CTA test"}):
+                    a=revealed(p,i,theme)
+                with patch.dict(SETTINGS["video"],{"endAd":"Different download CTA"}):
+                    b=revealed(p,i,theme)
+                self.assertNotEqual(a.crop((50,1390,900,1605)).tobytes(),b.crop((50,1390,900,1605)).tobytes())
+                self.assertEqual(a.crop((0,300,W,1390)).tobytes(),p.crop((0,300,W,1390)).tobytes())
+                self.assertEqual(a.crop((0,1606,W,H)).tobytes(),p.crop((0,1606,W,H)).tobytes())
     def test_color_rotation(self):
         import datetime as dt
         from PIL import ImageColor

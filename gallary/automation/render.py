@@ -202,6 +202,18 @@ def revealed(pic,i,theme=None):
     d.rounded_rectangle((50,75,298,247),radius=24,fill=rgba(t["card"],235))
     d.text((174,92),"AI FAN ART",font=font(28),fill=t["text"],anchor="mt")
     d.text((174,143),f"{i}/3",font=font(86),fill=t["highlight"],anchor="mt",stroke_width=2,stroke_fill=t["background"])
+    # Keep the download CTA visible throughout each reveal, clear of the face,
+    # upper watermark and the Shorts/Reels controls near the bottom/right.
+    ad=SETTINGS["video"]["endAd"].strip()
+    d.rounded_rectangle((50,1390,900,1605),radius=28,fill=rgba(t["card"],235))
+    for sz in range(39,23,-2):
+        f=font(sz);lines=wrap(d,ad,f,790)
+        if len(lines)<=3:break
+    step=int(sz*1.27)
+    y=1390+(215-step*len(lines))//2
+    for line in lines:
+        d.text((475,y),line,font=f,fill=t["highlight"],anchor="mt",stroke_width=1,stroke_fill=t["background"])
+        y+=step
     return im
 
 def end_card(theme=None):
