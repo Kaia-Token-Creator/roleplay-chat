@@ -7,6 +7,7 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 
 BASE="https://stateswar.com/api/shorts/render/kpop/"
+USER_AGENT="StatesWar-Shorts-GitHubActions/1"
 class RetryableImageError(RuntimeError):
     pass
 
@@ -21,7 +22,7 @@ def token():
     return value
 
 def health():
-    req=Request(BASE+"health",headers={"Authorization":"Bearer "+token()})
+    req=Request(BASE+"health",headers={"Authorization":"Bearer "+token(),"User-Agent":USER_AGENT})
     with OPENER.open(req,timeout=25) as r:
         data=json.load(r)
     if not data.get("ok") or data.get("version")!=2 or data.get("maxAttemptsPerImage")!=3 or data.get("maxAttemptsPerDay")!=24:raise RuntimeError("Unexpected KPOP bridge health")
@@ -35,7 +36,7 @@ def image(m,position,reference,ext):
     content_type={"jpg":"image/jpeg","png":"image/png","webp":"image/webp"}[ext]
     body=(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n'.encode()+json.dumps(safe).encode()+
         f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="reference"; filename="reference.{ext}"\r\nContent-Type: {content_type}\r\n\r\n'.encode()+reference+f"\r\n--{boundary}--\r\n".encode())
-    req=Request(BASE+m["id"]+"/image-"+str(position),data=body,method="POST",headers={"Authorization":"Bearer "+token(),"Content-Type":"multipart/form-data; boundary="+boundary})
+    req=Request(BASE+m["id"]+"/image-"+str(position),data=body,method="POST",headers={"Authorization":"Bearer "+token(),"User-Agent":USER_AGENT,"Content-Type":"multipart/form-data; boundary="+boundary})
     try:
         with OPENER.open(req,timeout=210) as r:
             if r.headers.get_content_type()!="image/webp":raise RuntimeError("Unexpected bridge media type")
