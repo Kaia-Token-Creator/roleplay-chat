@@ -54,7 +54,7 @@ def manifest(row,day,gender,concept):
     name=m["idol"]; korean=m.get("korean_name","").strip()
     if korean and korean.casefold()!=name.casefold():name+=" ("+korean+")"
     m["title"]=episode_title(m)
-    m["tags"]=list(dict.fromkeys([m["idol"],m["group_name"],concept,concept_phrase(m),"KPOP","AI fan art","What If",gender]+([korean] if korean else [])))
+    m["tags"]=list(dict.fromkeys([m["idol"],m["group_name"],concept,concept_phrase(m),"KPOP","AI fan art","What If",m["gender"]]+([korean] if korean else [])))
     from profile_facts import research
     return validate(research(m))
 

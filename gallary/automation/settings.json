@@ -5,11 +5,13 @@
   "schedule": [
     {
       "time": "09:00",
-      "gender": "male"
+      "slot": "male",
+      "selection": "random_all_genders"
     },
     {
       "time": "21:00",
-      "gender": "female"
+      "slot": "female",
+      "selection": "random_all_genders"
     }
   ],
   "image": {
@@ -166,5 +168,14 @@
     "maxReferenceChecksPerGender": 35,
     "refreshPerEpisode": false
   },
-  "duplicatePolicy": "member_id_and_concept_only"
+  "duplicatePolicy": "member_id_and_concept_only",
+  "selection": {
+    "mode": "uniform_random_member_then_unused_concept",
+    "override": {
+      "date": "2026-12-17",
+      "group": "ILLIT",
+      "preferDistinctMembers": true
+    },
+    "legacySlotIds": "male/female denote AM/PM time slots only"
+  }
 }

@@ -8,7 +8,7 @@ from PIL import Image
 from select_idol import connect,manifest,selection_weight,trend_is_fresh
 from generate import SETTINGS,generate,validate,write_image
 from age_style import eligible_concepts
-from render import render,episode_title
+from render import render,episode_title,concept_phrase
 from refresh_trends import atomic
 from gallery_auth import ingest_token
 from gallery_report import send
@@ -20,6 +20,7 @@ BASIS="owner_requested_public_fan_art_with_licensed_reference_not_subject_consen
 BASE="https://gallary.roleplay-chat.com"
 FIRST_PUBLIC="2026-12-16-male"
 FIRST_FEMALE="2026-12-16-female"
+ILLIT_DAY="2026-12-17"
 def member_key(row):
     # Stable Wikidata person ID, independent of stage-name or group-name changes.
     match=re.fullmatch(r"https://www.wikidata.org/wiki/(Q[1-9][0-9]*)",str(row.get("profile_source","")))
@@ -39,7 +40,7 @@ def available_pairs(rows,used,gender,day):
     for row in rows:
         try:
             key=member_key(row)
-            if row["gender"]!=gender or key in seen or not trend_is_fresh(row,day):continue
+            if row["gender"] not in ("male","female") or (gender is not None and row["gender"]!=gender) or key in seen or not trend_is_fresh(row,day):continue
             if row.get("reference_approved") is not True or row.get("reference_review")!="automatic_source_license_filter" or not Path(row["reference"]).is_file():continue
             if not all(row.get(k) for k in ("source_credit","source_license","source_license_url","source_url","rights_reference","popularity_source")):continue
             options=[c for c in eligible_concepts(row,SETTINGS["concepts"]) if (key,c) not in used]
@@ -88,15 +89,30 @@ def reserve(state,gender,day):
         seed_first_public(db,state)
         existing=db.execute("SELECT manifest FROM slots WHERE day=? AND gender=?",(day.isoformat(),gender)).fetchone()
         if existing:return json.loads(existing[0])
-        rows=json.loads((state/"auto-reference-roster.json").read_text())
+        if day.isoformat()==ILLIT_DAY:
+            from illit_override import prepare
+            rows=prepare(state,day)
+        else:rows=json.loads((state/"auto-reference-roster.json").read_text())
         used=set(db.execute("SELECT idol_key,concept FROM slots").fetchall())
         if day.isoformat()+"-"+gender==FIRST_FEMALE:return reserve_first_female(db,state,used)
-        candidates=available_pairs(rows,used,gender,day)
+        candidates=available_pairs(rows,used,None,day)
+        if day.isoformat()==ILLIT_DAY:
+            candidates=[x for x in candidates if x[0]["group_name"].casefold()=="illit"]
+            today_members={r[0] for r in db.execute("SELECT idol_key FROM slots WHERE day=?",(day.isoformat(),))}
+            distinct=[x for x in candidates if member_key(x[0]) not in today_members]
+            if distinct:candidates=distinct
         rng=random.SystemRandom()
         while candidates:
-            row,options=rng.choices(candidates,weights=[selection_weight(r) for r,_ in candidates],k=1)[0]
+            row,options=rng.choice(candidates)
             try:
-                m=manifest({**row,"distribution_approved":True,"private_preview":False,"publication_basis":BASIS},day,gender,rng.choice(options))
+                row={**row,"distribution_approved":True,"private_preview":False,"publication_basis":BASIS}
+                concept=rng.choice(options)
+                if day.isoformat()==ILLIT_DAY and row.get("one_day_verified_facts") is True:
+                    m={**row,"id":day.isoformat()+"-"+gender,"concept":concept}
+                    m["title"]=episode_title(m)
+                    m["tags"]=[m["idol"],m["group_name"],concept,concept_phrase(m),"KPOP","AI fan art","What If",m["gender"]]
+                    validate(m)
+                else:m=manifest(row,day,gender,concept)
                 m["member_id"]=member_key(row)
             except (RuntimeError,ValueError,OSError,KeyError) as exc:
                 print("Skipped insufficient profile facts:",row["idol"],type(exc).__name__,flush=True)
@@ -140,10 +156,13 @@ def main():
             if dt.datetime.now(KST).date().isoformat()=="2026-12-16":
                 _,preview=preview_public_manifest(state)
                 print("Today female preview verified:",preview["idol"],preview["concept"])
-            for g in ("male","female"):
-                options=available_pairs(rows,used,g,dt.datetime.now(KST).date())
-                print("Cached eligible "+g+" members:",len(options),"unused pairs:",sum(len(cs) for _,cs in options))
-                if not options:raise RuntimeError("Cached roster unavailable")
+            today=dt.datetime.now(KST).date()
+            if today.isoformat()==ILLIT_DAY:
+                from illit_override import prepare
+                rows=prepare(state,today)
+            options=available_pairs(rows,used,None,today)
+            print("Mixed-gender eligible members:",len(options),"unused pairs:",sum(len(cs) for _,cs in options))
+            if not options:raise RuntimeError("Cached roster unavailable")
         print("Existing public combination seeded; no image or publishing calls")
         return
     day,target=schedule_slot(a.gender)

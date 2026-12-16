@@ -37,3 +37,12 @@ class ScheduledTests(unittest.TestCase):
             with connect(state/"db") as db, patch("scheduled_episode.preview_public_manifest",return_value=({},m)):
                 self.assertEqual(reserve_first_female(db,state,set()),m)
                 with self.assertRaises(RuntimeError):reserve_first_female(db,state,{("Q2","gender swap")})
+
+    def test_mixed_gender_pool_keeps_two_independent_time_slots(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"ref.jpg";p.write_bytes(b"x")
+            day=dt.date(2026,12,18)
+            common={"birth_date":"2000-01-01","trend_date":day.isoformat(),"reference":str(p),"reference_approved":True,"reference_review":"automatic_source_license_filter","source_credit":"fixture","source_license":"CC BY 4.0","source_license_url":"https://creativecommons.org/licenses/by/4.0","source_url":"https://commons.wikimedia.org/wiki/File:Fixture.jpg","rights_reference":"fixture","popularity_source":"fixture"}
+            rows=[{**common,"gender":"male","profile_source":"https://www.wikidata.org/wiki/Q1"},{**common,"gender":"female","profile_source":"https://www.wikidata.org/wiki/Q2"}]
+            self.assertEqual(len(available_pairs(rows,set(),None,day)),2)
+            self.assertEqual(len(available_pairs(rows,set(),"male",day)),1)
