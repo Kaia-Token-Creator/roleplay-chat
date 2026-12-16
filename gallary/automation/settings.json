@@ -1,0 +1,65 @@
+{
+  "enabled": false,
+  "dailyEpisodes": 2,
+  "timezone": "Asia/Seoul",
+  "schedule": [
+    {
+      "time": "09:00",
+      "gender": "male"
+    },
+    {
+      "time": "21:00",
+      "gender": "female"
+    }
+  ],
+  "image": {
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "medium",
+    "count": 4,
+    "reference": "original_for_each_edit",
+    "output": [
+      1080,
+      1920
+    ],
+    "maxAttemptsPerImage": 1
+  },
+  "concepts": [
+    "gender swap",
+    "student",
+    "soldier",
+    "police officer",
+    "firefighter",
+    "office worker",
+    "doctor",
+    "professor",
+    "hunter",
+    "pirate",
+    "wizard",
+    "royalty",
+    "fitness trainer",
+    "knight",
+    "politician (fictional, no endorsement)",
+    "warrior",
+    "archer",
+    "flight attendant"
+  ],
+  "video": {
+    "firstFrameSeconds": 3,
+    "profile": "typewriter and paginate",
+    "countdownSeconds": 3,
+    "revealSecondsEach": 3,
+    "endSeconds": 5,
+    "endAd": "Free AI fan art · gallary.roleplay-chat.com",
+    "disclosure": "AI-generated fictional fan art"
+  },
+  "publish": {
+    "youtube": "new_channel_credentials_required",
+    "instagram": "reuse_existing_roleplay_chat_credentials",
+    "gallery": "gallary.roleplay-chat.com"
+  },
+  "rights": {
+    "adultOnly": true,
+    "sourcePermissionRequired": true,
+    "downloadPermissionRequired": true
+  }
+}
