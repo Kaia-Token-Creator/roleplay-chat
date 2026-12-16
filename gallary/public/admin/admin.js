@@ -11,8 +11,8 @@ async function load(){
   const r=await fetch("/api/admin/status",{headers:{Authorization:"Bearer "+key},cache:"no-store"});
   if(!r.ok)throw Error(r.status===401?"관리자 키를 확인하세요.":"서비스 응답 오류: "+r.status);
   const d=await r.json(),last=d.reports.find(x=>x.kind==="discovery");
-  $("metrics").replaceChildren(metric("게시 영상/에피소드",d.episodes),metric("게시 사진",d.images),metric("최근 수집 후보",last?.candidate_count??"미수집"),metric("제작 승인 후보",last?.approved_matches??"미확인"));
-  $("reports").replaceChildren(...d.reports.map(x=>rec(x.date+" · "+x.kind,x.kind==="discovery"?("후보 "+x.candidate_count+"명 / 승인 일치 "+x.approved_matches+"명"):([x.stage,x.idol,x.group_name,x.concept,Number.isInteger(x.successful_images)?"이미지 "+x.successful_images+"/4":"",Number.isInteger(x.image_attempts)?"시도 "+x.image_attempts:"",x.error].filter(Boolean).join(" · ")))));
+  $("metrics").replaceChildren(metric("갤러리 게시 에피소드",d.episodes),metric("게시 사진",d.images),metric("최근 수집 후보",last?.candidate_count??"미수집"),metric("자동 확보 원본",last?.auto_reference_count??"미수집"),metric("제작 승인 후보",last?.approved_matches??"미확인"));
+  $("reports").replaceChildren(...d.reports.map(x=>rec(x.date+" · "+x.kind,x.kind==="discovery"?("후보 "+x.candidate_count+"명 / 원본 "+(x.auto_reference_count??"미확인")+"장 / 승인 일치 "+x.approved_matches+"명"):([x.stage,x.idol,x.group_name,x.concept,Number.isInteger(x.successful_images)?"이미지 "+x.successful_images+"/4":"",Number.isInteger(x.image_attempts)?"시도 "+x.image_attempts:"",x.error].filter(Boolean).join(" · ")))));
   $("recent").replaceChildren(...d.recent.map(x=>rec(x.group_name+" · "+x.idol,x.concept+" · "+new Date(x.created_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}))));
   if(!d.reports.length)$("reports").append(el("p","아직 수집 보고가 없습니다."));
   if(!d.recent.length)$("recent").append(el("p","아직 게시된 사진이 없습니다."));

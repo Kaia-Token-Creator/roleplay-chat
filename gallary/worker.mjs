@@ -23,6 +23,7 @@ async function report(req,env){
  const clean={date,kind:data.kind};
  if(data.kind==='discovery'){
   for(const k of ['candidate_count','approved_matches','male','female']){if(!Number.isSafeInteger(data[k])||data[k]<0||data[k]>100000)return json({error:'Invalid counts'},400);clean[k]=data[k]}
+  if(data.auto_reference_count!==undefined){if(!Number.isSafeInteger(data.auto_reference_count)||data.auto_reference_count<0||data.auto_reference_count>100000)return json({error:'Invalid reference count'},400);clean.auto_reference_count=data.auto_reference_count}
  }else{
   if(!['planned','generating','rendered','published','failed','blocked'].includes(data.stage))return json({error:'Invalid stage'},400);
   clean.stage=data.stage;
@@ -35,6 +36,7 @@ async function report(req,env){
  return json({ok:true});
 }
 async function adminStatus(req,env){
+ if(typeof env.ADMIN_TOKEN!=='string'||env.ADMIN_TOKEN.length<32)return json({error:'Administrator authentication required'},401);
  if(!hasToken(req,env.ADMIN_TOKEN))return json({error:'Administrator authentication required'},401);
  await statusTable(env);
  const [episodes,images,reports,recent]=await Promise.all([
