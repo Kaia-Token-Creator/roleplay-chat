@@ -19,4 +19,4 @@ jobs:
           python3 -m pip install 'Pillow>=11,<13'
       - name: Test generation prompts, watermark and MP4 render
         working-directory: gallary/automation
-        run: python3 -m unittest -v test_generate.py test_watermark.py test_render.py test_select_idol.py
+        run: python3 -m unittest -v test_generate.py test_watermark.py test_render.py test_select_idol.py test_scheduled_episode.py test_profile_facts.py test_episode_seo.py test_auto_reference.py

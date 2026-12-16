@@ -68,6 +68,18 @@ def thumbnail(api,video_id,path):
         time.sleep(15)
     raise RuntimeError("Video processing pending; rerun to apply thumbnail without uploading again")
 
+def find_slot_video(api,slot):
+    marker="KPOP episode: "+slot
+    channels=api.channels().list(part="contentDetails",mine=True).execute(num_retries=0)["items"]
+    playlist=channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    items=api.playlistItems().list(part="contentDetails",playlistId=playlist,maxResults=50).execute(num_retries=0).get("items",[])
+    ids=[x["contentDetails"]["videoId"] for x in items]
+    if not ids:return None
+    videos=api.videos().list(part="snippet,status",id=",".join(ids),maxResults=50).execute(num_retries=0).get("items",[])
+    matches=[v for v in videos if marker in v["snippet"].get("description","").splitlines()]
+    if len(matches)>1:raise RuntimeError("Duplicate channel episode marker; inspect")
+    return matches[0]["id"] if matches else None
+
 def upload(episode,privacy):
     from googleapiclient.http import MediaFileUpload
     api,_=service()
@@ -84,10 +96,15 @@ def upload(episode,privacy):
         raise SystemExit("Existing state differs from requested channel or visibility; inspect manually")
     if state.get("status")=="upload_requested" and not state.get("video_id"):
         raise SystemExit("Previous upload outcome unknown. Inspect YouTube Studio before resetting state.")
+    if not state.get("video_id") and re.fullmatch(r"\d{4}-\d{2}-\d{2}-(male|female)",metadata.get("id","")):
+        prior=find_slot_video(api,metadata["id"])
+        if prior:
+            state={"status":"uploaded","channel":expected,"privacy":privacy,"video_id":prior}
+            save_state(statefile,state)
     if not state.get("video_id"):
         state={"status":"upload_requested","channel":expected,"privacy":privacy}
         save_state(statefile,state)
-        desc=description(metadata)
+        desc=description(metadata)+"\n\nKPOP episode: "+metadata["id"]
         tags=youtube_tags(metadata)
         body={"snippet":{"title":metadata["title"][:100],"description":desc,"categoryId":"24","tags":tags,"defaultLanguage":"en"},"status":{"privacyStatus":privacy,"selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}}
         request=api.videos().insert(part="snippet,status",body=body,notifySubscribers=(privacy=="public"),media_body=MediaFileUpload(str(video),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True))

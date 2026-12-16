@@ -1,0 +1,30 @@
+import datetime as dt,json,tempfile,unittest
+from pathlib import Path
+from scheduled_episode import available_pairs,member_key,seed_first_public,schedule_slot
+from select_idol import connect
+from zoneinfo import ZoneInfo
+class ScheduledTests(unittest.TestCase):
+    def test_only_member_concept_is_blocked(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"a.jpg";p.write_bytes(b"x")
+            day=dt.date(2026,12,16)
+            common={"gender":"male","birth_date":"2000-01-01","trend_date":"2026-12-16","reference":str(p),"reference_approved":True,"reference_review":"automatic_source_license_filter","source_credit":"fixture","source_license":"CC BY 4.0","source_license_url":"https://creativecommons.org/licenses/by/4.0","source_url":"https://commons.wikimedia.org/wiki/File:Fixture.jpg","rights_reference":"fixture","popularity_source":"fixture"}
+            rows=[{**common,"id":"Q1","profile_source":"https://www.wikidata.org/wiki/Q1"},{**common,"id":"Q2","profile_source":"https://www.wikidata.org/wiki/Q2"}]
+            out=dict((member_key(r),cs) for r,cs in available_pairs(rows,{("Q1","gender swap")}, "male",day))
+            self.assertNotIn("gender swap",out["Q1"])
+            self.assertIn("doctor",out["Q1"])
+            self.assertIn("gender swap",out["Q2"])
+    def test_seed_previous_public_and_duplicate_constraint(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);m=p/"public-samples/2026-12-16-male/manifest.json";m.parent.mkdir(parents=True);m.write_text(json.dumps({"id":"2026-12-16-male","concept":"gender swap","profile_source":"https://www.wikidata.org/wiki/Q1"}))
+            with connect(p/"slots.sqlite3") as db:
+                seed_first_public(db,p);seed_first_public(db,p)
+                self.assertEqual(db.execute("SELECT idol_key,concept FROM slots").fetchall(),[("Q1","gender swap")])
+                db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",("2026-12-17","male","Q1","doctor","{}"))
+                import sqlite3
+                with self.assertRaises(sqlite3.IntegrityError):db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",("2026-12-18","male","Q1","gender swap","{}"))
+    def test_schedule(self):
+        tz=ZoneInfo("Asia/Seoul")
+        day,target=schedule_slot("female",dt.datetime(2026,12,16,20,45,tzinfo=tz))
+        self.assertEqual(target.hour,21)
+        with self.assertRaises(RuntimeError):schedule_slot("male",dt.datetime(2026,12,16,20,45,tzinfo=tz))

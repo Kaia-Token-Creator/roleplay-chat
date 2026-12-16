@@ -72,15 +72,12 @@ def plan(roster,ledger,gender,day=None):
         if old:return json.loads(old[0])
         eligible=load_roster(roster,day)
         used=set(db.execute("SELECT idol_key,concept FROM slots").fetchall())
-        recent={x[0] for x in db.execute("SELECT idol_key FROM slots WHERE day>=?",((day-dt.timedelta(days=14)).isoformat(),)).fetchall()}
         candidates=[]
         for row in eligible:
             if row["gender"]!=gender:continue
             options=[c for c in eligible_concepts(row,SETTINGS["concepts"]) if (row["id"],c) not in used]
             if options:candidates.append((row,options))
-        if not candidates:raise RuntimeError("No eligible verified adult with documented rights and unused concept; no paid calls")
-        preferred=[x for x in candidates if x[0]["id"] not in recent]
-        if preferred:candidates=preferred
+        if not candidates:raise RuntimeError("No eligible performer with documented rights and unused concept; no paid calls")
         rng=random.SystemRandom()
         while candidates:
             row,choices=rng.choices(candidates,weights=[selection_weight(x[0]) for x in candidates],k=1)[0]

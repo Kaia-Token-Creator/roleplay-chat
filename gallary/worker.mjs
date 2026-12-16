@@ -49,14 +49,16 @@ async function adminStatus(req,env){
 }
 // One owner-authorized public sample transfer. No private previews or credentials are served.
 const PUBLIC_SAMPLE="2026-12-16-male", TRANSFER_UNTIL=Date.parse("2026-12-18T00:00:00+09:00");
-const sampleKey=name=>"public-sample/"+PUBLIC_SAMPLE+"/"+name;
+const sampleKey=(id,name)=>"public-sample/"+id+"/"+name;
 const sampleTypes={"short.mp4":"video/mp4","thumbnail.jpg":"image/jpeg","metadata.json":"application/json","ready":"application/json"};
 const sampleLimits={"short.mp4":65*1048576,"thumbnail.jpg":2*1048576,"metadata.json":32768,"ready":4096};
 const digest=async bytes=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sampleTransfer(req,env,p){
- const m=/^\/api\/(admin\/public-sample|public-sample)\/(2026-12-16-male)\/(short\.mp4|thumbnail\.jpg|metadata\.json|ready)$/.exec(p);
- if(!m||Date.now()>=TRANSFER_UNTIL)return json({error:"Not found"},404);
+ const m=/^\/api\/(admin\/public-sample|public-sample)\/(\d{4}-\d{2}-\d{2}-(?:male|female))\/(short\.mp4|thumbnail\.jpg|metadata\.json|ready)$/.exec(p);
+ if(!m)return json({error:"Not found"},404);
  const [,mode,id,name]=m;
+ const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10),yesterday=new Date(Date.now()+9*3600000-86400000).toISOString().slice(0,10);
+ if(id===PUBLIC_SAMPLE?Date.now()>=TRANSFER_UNTIL:(id.slice(0,10)<"2026-12-16"||![today,yesterday].includes(id.slice(0,10))||(mode.startsWith("admin")&&id.slice(0,10)!==today)))return json({error:"Not found"},404);
  if(mode.startsWith("admin")){
   if(!authorized(req,env))return json({error:"Unauthorized"},401);
   if(req.method!=="PUT")return json({error:"Method"},405);
@@ -64,9 +66,9 @@ async function sampleTransfer(req,env,p){
   const bytes=new Uint8Array(await req.arrayBuffer());
   if(!bytes.length||bytes.length>sampleLimits[name])return json({error:"Too large"},413);
   const sha=await digest(bytes);
-  const existing=await env.IMAGES.head(sampleKey(name));
+  const existing=await env.IMAGES.head(sampleKey(id,name));
   if(existing)return existing.customMetadata?.sha===sha?json({ok:true,cached:true}):json({error:"Immutable transfer asset"},409);
-  if(await env.IMAGES.head(sampleKey("ready")))return json({error:"Already released"},409);
+  if(await env.IMAGES.head(sampleKey(id,"ready")))return json({error:"Already released"},409);
   if(name==="short.mp4"&&String.fromCharCode(...bytes.slice(4,8))!=="ftyp")return json({error:"Expected MP4"},400);
   if(name==="thumbnail.jpg"&&(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255))return json({error:"Expected JPEG"},400);
   if(name==="metadata.json"){
@@ -77,16 +79,16 @@ async function sampleTransfer(req,env,p){
    let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid manifest"},400)}
    if(d?.id!==id)return json({error:"Invalid manifest"},400);
    for(const item of ["short.mp4","thumbnail.jpg","metadata.json"]){
-    const h=await env.IMAGES.head(sampleKey(item));
+    const h=await env.IMAGES.head(sampleKey(id,item));
     if(!h||h.customMetadata?.sha!==d.assets?.[item]?.sha256||h.size!==d.assets[item].bytes)return json({error:"Incomplete transfer"},409);
    }
   }
-  const stored=await env.IMAGES.put(sampleKey(name),bytes,{onlyIf:{etagDoesNotMatch:"*"},customMetadata:{sha},httpMetadata:{contentType:sampleTypes[name]}});
+  const stored=await env.IMAGES.put(sampleKey(id,name),bytes,{onlyIf:{etagDoesNotMatch:"*"},customMetadata:{sha},httpMetadata:{contentType:sampleTypes[name]}});
   return stored?json({ok:true}):json({error:"Concurrent transfer"},409);
  }
  if(req.method!=="GET")return json({error:"Method"},405);
- if(!await env.IMAGES.head(sampleKey("ready")))return json({error:"Not ready"},404);
- const o=await env.IMAGES.get(sampleKey(name));
+ if(!await env.IMAGES.head(sampleKey(id,"ready")))return json({error:"Not ready"},404);
+ const o=await env.IMAGES.get(sampleKey(id,name));
  return o?new Response(o.body,{headers:{...headers,"Content-Type":sampleTypes[name],"Content-Length":String(o.size),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}}):json({error:"Not found"},404);
 }
 async function publish(req,env){

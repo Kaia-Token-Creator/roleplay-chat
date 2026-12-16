@@ -1,5 +1,5 @@
 {
-  "enabled": false,
+  "enabled": true,
   "dailyEpisodes": 2,
   "timezone": "Asia/Seoul",
   "schedule": [
@@ -136,11 +136,11 @@
   "publish": {
     "youtube": {
       "categoryId": "24",
-      "defaultPrivacy": "private",
+      "defaultPrivacy": "public",
       "containsSyntheticMedia": true,
       "thumbnail": "first_frame_after_processing",
       "credentialPrefix": "KPOP_YOUTUBE_",
-      "automaticEnabled": false,
+      "automaticEnabled": true,
       "channelId": "UC0igObQWarwYlJuPTj3NFrw"
     },
     "instagram": "reuse_existing_roleplay_chat_credentials",
@@ -165,5 +165,6 @@
     "referenceTargetPerGender": 8,
     "maxReferenceChecksPerGender": 35,
     "refreshPerEpisode": false
-  }
+  },
+  "duplicatePolicy": "member_id_and_concept_only"
 }
