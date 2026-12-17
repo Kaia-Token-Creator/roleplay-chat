@@ -68,14 +68,40 @@ def thumbnail(api,video_id,path):
         time.sleep(15)
     raise RuntimeError("Video processing pending; rerun to apply thumbnail without uploading again")
 
-def find_slot_video(api,slot):
-    marker="KPOP episode: "+slot
+def recent_videos(api):
     channels=api.channels().list(part="contentDetails",mine=True).execute(num_retries=0)["items"]
     playlist=channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
     items=api.playlistItems().list(part="contentDetails",playlistId=playlist,maxResults=50).execute(num_retries=0).get("items",[])
     ids=[x["contentDetails"]["videoId"] for x in items]
-    if not ids:return None
-    videos=api.videos().list(part="snippet,status",id=",".join(ids),maxResults=50).execute(num_retries=0).get("items",[])
+    if not ids:return []
+    return api.videos().list(part="snippet,status",id=",".join(ids),maxResults=50).execute(num_retries=0).get("items",[])
+
+def inspect_latest(api):
+    """Read-only deployment check. Do not log unrelated channel content."""
+    import datetime as dt
+    kst=dt.timezone(dt.timedelta(hours=9))
+    now=dt.datetime.now(kst)
+    target=now.replace(hour=9 if 9<=now.hour<21 else 21,minute=0,second=0,microsecond=0)
+    if target>now:target-=dt.timedelta(days=1)
+    slot=str(target.date())+("-male" if target.hour==9 else "-female")
+    marker="KPOP episode: "+slot
+    videos=recent_videos(api)
+    found=0
+    recent=0
+    for v in videos:
+        snippet=v.get("snippet",{})
+        stamp=snippet.get("publishedAt")
+        if stamp and dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))>=target:
+            recent+=1
+        if marker in snippet.get("description","").splitlines():
+            found+=1
+            status=v.get("status",{})
+            print("Episode status:",slot,status.get("uploadStatus"),status.get("privacyStatus"))
+    print("Read-only channel check:",slot,"marker matches:",found,"uploads since slot:",recent,"checked:",len(videos))
+
+def find_slot_video(api,slot):
+    marker="KPOP episode: "+slot
+    videos=recent_videos(api)
     matches=[v for v in videos if marker in v["snippet"].get("description","").splitlines()]
     if len(matches)>1:raise RuntimeError("Duplicate channel episode marker; inspect")
     return matches[0]["id"] if matches else None
@@ -128,6 +154,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--check",action="store_true")
     p.add_argument("--verify-channel",action="store_true")
+    p.add_argument("--inspect-latest",action="store_true")
     p.add_argument("--episode",type=Path)
     p.add_argument("--approved",action="store_true")
     p.add_argument("--privacy",choices=("private","unlisted","public"),default="private")
@@ -136,6 +163,8 @@ def main():
         _,scopes=refresh()
         print("OAuth refresh succeeded; no upload made.")
         print("Read-only scope present:",READ_SCOPE in scopes)
+    elif a.inspect_latest:
+        api,_=service();verify_channel(api);inspect_latest(api)
     elif a.verify_channel:
         api,_=service();verify_channel(api)
     elif a.episode and a.approved: upload(a.episode,a.privacy)

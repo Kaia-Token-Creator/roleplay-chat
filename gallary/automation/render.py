@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import wave
 from array import array
+from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter, ImageColor
 
@@ -33,7 +34,31 @@ def theme_for(m):
 def rgba(color,alpha):
     return (*ImageColor.getrgb(color),alpha)
 
-def font(size,bold=True):
+CJK=re.compile(r"[\u1100-\u11ff\u3000-\u318f\u3400-\u9fff\uac00-\ud7ff\uf900-\ufaff\uff65-\uff9f]")
+FONT_CACHE=Path.home()/".local/share/kpop-whatif/fonts"
+
+@lru_cache(maxsize=16)
+def korean_font(size,bold):
+    name="NotoSansCJK-"+("Bold" if bold else "Regular")+".ttc"
+    for path in (FONT_CACHE/name, Path("/usr/share/fonts/opentype/noto")/name):
+        if path.is_file():
+            face=ImageFont.truetype(str(path),size,index=1)
+            if face.getname()[0]=="Noto Sans CJK KR":
+                return face
+    raise RuntimeError("Korean font missing. Install fonts-noto-cjk or run prepare_fonts.sh")
+
+@lru_cache(maxsize=2048)
+def check_character(bold,ch):
+    face=korean_font(44,bold)
+    glyph=face.getmask(ch)
+    if not glyph.getbbox() or bytes(glyph)==bytes(face.getmask("\U0010ffff")):
+        raise RuntimeError(f"Missing Korean/CJK glyph U+{ord(ch):04X}")
+
+def font(size,bold=True,text=""):
+    chars=set(CJK.findall(text))
+    if chars:
+        for ch in chars:check_character(bold,ch)
+        return korean_font(size,bold)
     env=os.environ.get("KPOP_FONT_BOLD" if bold else "KPOP_FONT_REGULAR")
     filename="DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
     return ImageFont.truetype(env or filename,size)
@@ -60,7 +85,7 @@ def centered(draw,text,y,size,color=None,width=880,max_lines=4,theme=None):
     t=theme or DEFAULT_THEME
     color=color or t["text"]
     for sz in range(size,23,-2):
-        f=font(sz)
+        f=font(sz,text=text)
         lines=wrap(draw,text,f,width)
         if len(lines)<=max_lines:break
     for line in lines:
@@ -125,7 +150,7 @@ def cover(m,pic,theme=None):
     d.text((65,53),"AI FAN ART",font=font(28),fill=t["text"],stroke_width=2,stroke_fill=t["background"])
     def block(text,size,width,max_lines):
         for sz in range(size,23,-2):
-            f=font(sz); lines=wrap(d,text,f,width)
+            f=font(sz,text=text); lines=wrap(d,text,f,width)
             if len(lines)<=max_lines:return f,lines,int(sz*1.15)
         return f,lines,int(sz*1.15)
     def draw_block(spec,y,color):
@@ -151,7 +176,6 @@ def cover(m,pic,theme=None):
 
 def profile_pages(m):
     probe=ImageDraw.Draw(Image.new("RGB",(W,H)))
-    f=font(44,False)
     facts=["Group: "+m["group_name"],"Name: "+m["idol"]]
     k=m.get("korean_name","").strip()
     if k and k.casefold()!=m["idol"].casefold():facts.append("Korean name: "+k)
@@ -159,7 +183,7 @@ def profile_pages(m):
     from profile_facts import usable
     facts.extend("• "+x for x in m["features"] if usable(x))
     lines=[]
-    for item in facts:lines.extend(wrap(probe,item,f,890))
+    for item in facts:lines.extend(wrap(probe,item,font(44,False,item),890))
     return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
 
 def profile_frame(pic,full_text,visible,page,total,theme=None):
@@ -178,7 +202,7 @@ def profile_frame(pic,full_text,visible,page,total,theme=None):
     remaining=visible
     for i,line in enumerate(full_text.split("\n")):
         n=max(0,min(len(line),remaining))
-        d.text((88,1210+i*65),line[:n],font=font(44,False),fill=t["text"])
+        d.text((88,1210+i*65),line[:n],font=font(44,False,line),fill=t["text"])
         remaining-=len(line)+1
     return im
 
@@ -207,7 +231,7 @@ def revealed(pic,i,theme=None):
     ad=SETTINGS["video"]["endAd"].strip()
     d.rounded_rectangle((50,1390,900,1605),radius=28,fill=rgba(t["card"],235))
     for sz in range(39,23,-2):
-        f=font(sz);lines=wrap(d,ad,f,790)
+        f=font(sz,text=ad);lines=wrap(d,ad,f,790)
         if len(lines)<=3:break
     step=int(sz*1.27)
     y=1390+(215-step*len(lines))//2
