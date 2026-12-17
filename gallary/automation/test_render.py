@@ -15,7 +15,8 @@ class RenderTests(unittest.TestCase):
         m=metadata();p=Image.new("RGB",(W,H),"#78699f")
         self.assertEqual(cover(m,p).size,(W,H))
         self.assertIsNotNone(ImageChops.difference(cover(m,p),p).getbbox())
-        self.assertIn("Korean name: Sample Name",profile_pages(m)[0])
+        self.assertIn("Name: Sample Star",profile_pages(m)[0])
+        self.assertNotIn("Sample Name",profile_pages(m)[0])
         self.assertEqual(concept_phrase({**m,"concept":"gender swap"}),"a woman")
     def test_title_and_reveal_counter(self):
         m={**metadata(),"idol":"Jung Wooyoung","group_name":"Ateez","concept":"gender swap"}
