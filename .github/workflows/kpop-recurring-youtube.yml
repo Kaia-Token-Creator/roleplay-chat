@@ -88,6 +88,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Upload public video and verify visibility
+        id: public_upload
         if: steps.receipt.outcome == 'success' && steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
         env:
           KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
@@ -101,3 +102,26 @@ jobs:
           path: ${{ runner.temp }}/kpop-recurring/youtube.json
           retention-days: 30
           if-no-files-found: ignore
+      - name: Confirm matching public delivery for the Vultr renderer
+        if: steps.public_upload.outcome == 'success' && steps.slot.outputs.ready == 'true'
+        id: delivery
+        env:
+          SLOT: ${{ steps.slot.outputs.id }}
+        run: |
+          cd "$RUNNER_TEMP/kpop-recurring"
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          if json.loads(Path("youtube.json").read_text()).get("actual_privacy")!="public":raise SystemExit("Unconfirmed visibility")
+          if json.loads(Path("metadata.json").read_text())["id"]!=os.environ["SLOT"]:raise SystemExit("Wrong slot")
+          digest=hashlib.sha256(Path("short.mp4").read_bytes()).hexdigest()
+          Path("public.txt").write_text(digest)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:print("digest="+digest,file=out)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.delivery.outcome == 'success' && steps.delivery.outputs.digest != ''
+        with:
+          name: kpop-public-${{ steps.slot.outputs.id }}-${{ steps.delivery.outputs.digest }}
+          path: ${{ runner.temp }}/kpop-recurring/public.txt
+          retention-days: 30
+          if-no-files-found: error
