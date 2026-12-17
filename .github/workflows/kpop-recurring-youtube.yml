@@ -45,14 +45,14 @@ jobs:
         run: |
           set -eu
           echo "ready=false" >> "$GITHUB_OUTPUT"
-          if [ "$PROBE" = true ] || [ "$EVENT" = push ]; then exit 0; fi
+          if [ "$PROBE" = true ]; then exit 0; fi
           DAY=$(TZ=Asia/Seoul date +%F)
           HOUR=$(TZ=Asia/Seoul date +%H)
           if [[ -n "$SLOT_DATE" && "$SLOT_DATE" != "$DAY" ]]; then echo "Expired dated dispatch"; exit 1; fi
           if [[ "$DAY" < "2026-12-16" ]]; then exit 0; fi
           if [[ "$EVENT" == push ]]; then
-            [[ "$DAY" == "2026-12-16" && "$HOUR" == 22 ]] || exit 1
-            gender=female
+            [[ "$MESSAGE" == "Recover YouTube only for the released 2026-12-17 09 KST ILLIT Minju episode" && "$DAY" == "2026-12-17" ]] || exit 0
+            gender=male
           elif [[ "$EVENT" == workflow_dispatch ]]; then
             gender="$MANUAL_GENDER"
             case "$gender:$HOUR" in male:09|male:10|female:21|female:22) ;; *) exit 1 ;; esac
@@ -86,7 +86,16 @@ jobs:
         if: steps.slot.outputs.ready == 'true'
         env:
           SLOT: ${{ steps.slot.outputs.id }}
-        run: python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-recurring" "$SLOT"
+        run: |
+          python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-recurring" "$SLOT"
+          if [ "${{ github.event_name }}" = push ]; then
+            python3 - "$RUNNER_TEMP/kpop-recurring/metadata.json" <<'PY'
+          import json,sys
+          m=json.load(open(sys.argv[1]))
+          if (m["id"],m["group_name"].lower(),m["idol"].lower())!=("2026-12-17-male","illit","minju"):
+              raise SystemExit("Unexpected episode")
+          PY
+          fi
       - name: Upload public video and verify visibility
         if: steps.slot.outputs.ready == 'true'
         env:
