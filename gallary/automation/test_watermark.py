@@ -20,9 +20,11 @@ class WatermarkTests(unittest.TestCase):
         from PIL import ImageChops
         diff=ImageChops.difference(result,im).getbbox()
         self.assertIsNotNone(diff)
-        self.assertGreaterEqual(diff[0],600)
-        self.assertLess(diff[3],240)
-        self.assertGreater(diff[2]-diff[0],300)
+        self.assertGreaterEqual(diff[0],320)
+        self.assertGreaterEqual(diff[1],96)
+        self.assertLess(diff[1],110)
+        self.assertLess(diff[3],266)
+        self.assertGreater(diff[2]-diff[0],620)
         self.assertEqual(result.getpixel((160,1860)),im.getpixel((160,1860)))
 
     def test_profile_is_clean_and_has_no_thumbnail(self):
@@ -36,13 +38,13 @@ class WatermarkTests(unittest.TestCase):
             self.assertFalse(thumb.exists())
             with Image.open(full) as out:
                 self.assertEqual(out.size, im.size)
-                self.assertLess(max(abs(a-b) for a,b in zip(out.getpixel((840,65)),im.getpixel((840,65)))),5)
+                self.assertLess(max(abs(a-b) for a,b in zip(out.getpixel((840,160)),im.getpixel((840,160)))),5)
             for i in (1,2,3):
                 write_image(raw.getvalue(),full,thumb,position=i)
                 self.assertTrue(thumb.is_file())
                 with Image.open(full) as out:
                     from PIL import ImageChops
-                    diff=ImageChops.difference(out.convert("RGB"),im).crop((620,20,1060,240))
+                    diff=ImageChops.difference(out.convert("RGB"),im).crop((400,96,1060,248))
                     self.assertGreater(max(v[1] for v in diff.getextrema()),10)
 
 if __name__=="__main__":
