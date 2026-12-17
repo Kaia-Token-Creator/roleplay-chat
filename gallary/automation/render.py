@@ -113,8 +113,8 @@ def concept_phrase(m):
     return ("an " if c[0].lower() in "aeiou" else "a ")+c
 
 def episode_title(m):
-    name=m["idol"]
-    group=m["group_name"]
+    name=display_name(m)
+    group=english_label(m["group_name"])
     question="What if "+name+" were "+concept_phrase(m)+"?"
     title=question+" : "+group+" "+name+" + Profile"
     if len(title)<=100:return title
@@ -123,11 +123,16 @@ def episode_title(m):
     if len(title)<=100:return title
     return question[:88].rstrip()+" + Profile"
 
+def english_label(value):
+    # Use the existing romanized label, never append a Korean alias.
+    value=re.sub(r"\([^()]*\)|\[[^\[\]]*\]",lambda x: "" if CJK.search(x[0]) else x[0],str(value))
+    value=CJK.sub("",value)
+    value=re.sub(r"\s+"," ",value).strip(" /=-,;()[]")
+    if not value:raise ValueError("Missing English stage/group label")
+    return value
+
 def display_name(m):
-    name=m["idol"]
-    k=m.get("korean_name","").strip()
-    if k and k.casefold()!=name.casefold(): name+=" ("+k+")"
-    return name
+    return english_label(m["idol"])
 
 def face_box(pic):
     """Find the largest central portrait face; no identity recognition."""
@@ -165,14 +170,14 @@ def cover(m,pic,theme=None):
             d.text((W//2,y),line,font=f,fill=color,anchor="mt",stroke_width=1,stroke_fill=t["background"])
             y+=step
         return y
-    g=block(m["group_name"],94,950,1)
+    g=block(english_label(m["group_name"]),94,950,1)
     n=block(display_name(m),90,950,2)
     top=145;top_end=top+48+g[2]*len(g[1])+n[2]*len(n[1])+8
     d.rounded_rectangle((38,top,1042,top_end),radius=36,fill=rgba(t["card"],235))
     y=draw_block(g,top+22,t["accent"])
     draw_block(n,y+8,t["text"])
     question_overlay(d,pic,t)
-    q=block("What if "+m["idol"]+" were "+concept_phrase(m)+"?",100,940,3)
+    q=block("What if "+display_name(m)+" were "+concept_phrase(m)+"?",100,940,3)
     p=block("+ IDOL PROFILE",58,940,1)
     bottom=1680; top=bottom-(q[2]*len(q[1])+p[2]+76)
     d.rounded_rectangle((38,top,1042,bottom),radius=42,fill=rgba(t["card"],245))
@@ -182,12 +187,9 @@ def cover(m,pic,theme=None):
 
 def profile_pages(m):
     probe=ImageDraw.Draw(Image.new("RGB",(W,H)))
-    facts=["Group: "+m["group_name"],"Name: "+m["idol"]]
-    k=m.get("korean_name","").strip()
-    if k and k.casefold()!=m["idol"].casefold():facts.append("Korean name: "+k)
-    facts.append("Born: "+m["birth_date"])
+    facts=["Group: "+english_label(m["group_name"]),"Name: "+display_name(m),"Born: "+m["birth_date"]]
     from profile_facts import usable
-    facts.extend("• "+x for x in m["features"] if usable(x))
+    facts.extend("• "+x for x in m["features"] if usable(x) and not CJK.search(x))
     lines=[]
     for item in facts:lines.extend(wrap(probe,item,font(44,False,item),890))
     return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
@@ -219,7 +221,7 @@ def interstitial(m,number=None,theme=None):
     for radius in (390,420,455):
         d.ellipse((540-radius,960-radius,540+radius,960+radius),outline=t["line"],width=4)
     if number is None:
-        centered(d,"Let's reimagine "+m["idol"]+" as "+concept_phrase(m)+"!",620,82,max_lines=5,theme=t)
+        centered(d,"Let's reimagine "+display_name(m)+" as "+concept_phrase(m)+"!",620,82,max_lines=5,theme=t)
     else:
         d.text((540,950),str(number),font=font(420),fill=t["highlight"],anchor="mm",stroke_width=6,stroke_fill=t["line"])
     centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,t["muted"],max_lines=1,theme=t)
@@ -263,13 +265,26 @@ def end_card(theme=None):
 def audio(path,duration,events):
     rate=24000
     samples=array("h",[0])*int(math.ceil(duration*rate))
-    for at,kind in events:
-        freq,secs,amp={"key":(840,0.035,1100),"count":(530,0.16,4200),"reveal":(940,0.26,3400)}[kind]
+    def tone(at,freq,secs,amp,bell=False):
         start=round(at*rate)
         for j in range(min(round(secs*rate),len(samples)-start)):
+            t=j/rate
             envelope=(1-j/(secs*rate))**2
-            value=int(amp*envelope*math.sin(2*math.pi*freq*j/rate))
+            phase=2*math.pi*freq*t
+            signal=math.sin(phase)
+            if bell:
+                envelope*=min(1,t/.004)
+                signal=.80*signal+.15*math.sin(phase*2)+.05*math.sin(phase*3)
+            value=int(amp*envelope*signal)
             samples[start+j]=max(-32767,min(32767,samples[start+j]+value))
+    for at,kind in events:
+        if kind=="chime":
+            # Bright ascending C5-E5-G5 bell, with a short overlapping tail.
+            for offset,freq in ((0,523.251),(0.095,659.255),(0.190,783.991)):
+                tone(at+offset,freq,.28,5500,True)
+        else:
+            freq,secs,amp={"key":(840,0.035,1100),"count":(530,0.16,4200)}[kind]
+            tone(at,freq,secs,amp)
     with wave.open(str(path),"wb") as w:
         w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(samples.tobytes())
 
@@ -296,9 +311,11 @@ def render(episode):
             p=tmp/f"{len(rows):05}.jpg";img.save(p,quality=89)
             if sound:events.append((elapsed,sound))
             rows.append((p,dur));elapsed+=dur
-        add(first,v["firstFrameSeconds"])
+        add(first,v["firstFrameSeconds"],"chime")
         pages=profile_pages(m)
         cps=v["profileCharsPerSecond"]
+        # The profile photo first appears here; pagination retains the same photo.
+        if pages:events.append((elapsed,"chime"))
         for n,page in enumerate(pages,1):
             # Batch 2 characters per tick to limit temporary files.
             for end in range(2,len(page)+2,2):
@@ -307,7 +324,7 @@ def render(episode):
             add(profile_frame(images[0],page,len(page),n,len(pages),theme),v["profileHoldSeconds"])
         add(interstitial(m,theme=theme),v["transitionSeconds"])
         for n in (3,2,1):add(interstitial(m,n,theme),v["countdownSeconds"]/3,"count")
-        for i in (1,2,3):add(revealed(images[i],i,theme),v["revealSecondsEach"],"reveal")
+        for i in (1,2,3):add(revealed(images[i],i,theme),v["revealSecondsEach"],"chime")
         add(end_card(theme),v["endSeconds"])
         timeline=tmp/"frames.txt"
         timeline.write_text("ffconcat version 1.0\n"+"".join(f"file '{p.name}'\nduration {d:.8f}\n" for p,d in rows)+f"file '{rows[-1][0].name}'\n")
