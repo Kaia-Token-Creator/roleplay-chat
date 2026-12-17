@@ -12,6 +12,7 @@ def apply_watermark(pic, settings, root):
     opacity = settings["opacity"]
     mark.putalpha(mark.getchannel("A").point(lambda v: round(v*opacity)))
     margin = round(pic.width * settings["marginFraction"])
-    positions={"top_right":(pic.width-w-margin,margin),"bottom_left":(margin,pic.height-h-margin)}
+    top = round(pic.height * settings["topFraction"]) if "topFraction" in settings else margin
+    positions={"top_right":(pic.width-w-margin,top),"bottom_left":(margin,pic.height-h-margin)}
     pic.alpha_composite(mark, positions[settings["position"]])
     return pic.convert("RGB")
