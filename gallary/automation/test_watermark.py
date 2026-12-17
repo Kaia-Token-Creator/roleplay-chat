@@ -21,11 +21,21 @@ class WatermarkTests(unittest.TestCase):
         diff=ImageChops.difference(result,im).getbbox()
         self.assertIsNotNone(diff)
         self.assertGreaterEqual(diff[0],320)
-        self.assertGreaterEqual(diff[1],96)
-        self.assertLess(diff[1],110)
-        self.assertLess(diff[3],266)
-        self.assertGreater(diff[2]-diff[0],620)
+        self.assertGreaterEqual(diff[1],10)
+        self.assertLess(diff[1],24)
+        self.assertLess(diff[3],145)
+        self.assertGreater(diff[2]-diff[0],500)
         self.assertEqual(result.getpixel((160,1860)),im.getpixel((160,1860)))
+
+    def test_high_face_stays_clear(self):
+        from unittest.mock import patch
+        from PIL import ImageChops
+        im=Image.new("RGB",(1080,1920),"gray")
+        with patch("render.face_box",return_value=(430,65,250,240)):
+            out=apply_watermark(im,SETTINGS["image"]["watermark"],ROOT)
+        delta=ImageChops.difference(out,im)
+        self.assertIsNotNone(delta.getbbox())
+        self.assertIsNone(delta.crop((430,65,680,305)).getbbox())
 
     def test_profile_is_clean_and_has_no_thumbnail(self):
         im=Image.new("RGB",(1080,1920),(180,180,180))
@@ -44,7 +54,10 @@ class WatermarkTests(unittest.TestCase):
                 self.assertTrue(thumb.is_file())
                 with Image.open(full) as out:
                     from PIL import ImageChops
-                    diff=ImageChops.difference(out.convert("RGB"),im).crop((400,96,1060,248))
+                    diff=ImageChops.difference(out.convert("RGB"),im).crop((400,12,1060,140))
+                    if i==1:
+                        from render import cover_source
+                        self.assertIsNone(ImageChops.difference(cover_source(full.parent,out).crop((0,0,1080,200)),im.crop((0,0,1080,200))).getbbox())
                     self.assertGreater(max(v[1] for v in diff.getextrema()),10)
 
 if __name__=="__main__":
