@@ -148,8 +148,8 @@ def face_box(pic):
     # Composition fallback for the upper-third portrait prompt; never blur the image.
     return (W//2-110,int(H*.34)-110,220,220)
 
-def question_overlay(draw,pic,theme):
-    x,y,w,h=face_box(pic)
+def question_overlay(draw,pic,theme,box=None):
+    x,y,w,h=box or face_box(pic)
     size=max(100,min(250,round(h*.88)))
     draw.text((x+w/2,y+h/2),"?",font=font(size),anchor="mm",fill=theme["highlight"],stroke_width=max(4,round(size*.045)),stroke_fill=theme["background"])
 
@@ -157,8 +157,6 @@ def cover(m,pic,theme=None):
     t=theme or theme_for(m)
     canvas=pic.copy().convert("RGB")
     d=ImageDraw.Draw(canvas,"RGBA")
-    # Leave the upper-right watermark clear; the disclosure stays compact on the left.
-    d.text((65,53),"AI FAN ART",font=font(28),fill=t["text"],stroke_width=2,stroke_fill=t["background"])
     def block(text,size,width,max_lines):
         for sz in range(size,23,-2):
             f=font(sz,text=text); lines=wrap(d,text,f,width)
@@ -172,15 +170,25 @@ def cover(m,pic,theme=None):
         return y
     g=block(english_label(m["group_name"]),94,950,1)
     n=block(display_name(m),90,950,2)
-    top=266;top_end=top+48+g[2]*len(g[1])+n[2]*len(n[1])+8
-    d.rounded_rectangle((38,top,1042,top_end),radius=36,fill=rgba(t["card"],235))
-    y=draw_block(g,top+22,t["accent"])
+    top=58
+    x,fy,fw,fh=face_box(pic)
+    if fy<top+48+g[2]*len(g[1])+n[2]*len(n[1])+24:
+        g=block(english_label(m["group_name"]),68,950,1)
+        n=block(display_name(m),68,950,1)
+    top_end=top+36+g[2]*len(g[1])+n[2]*len(n[1])+6
+    shift=max(0,top_end+24-fy)
+    if shift:
+        canvas.paste(t["background"],(0,0,W,shift))
+        canvas.paste(pic,(0,shift))
+    d.text((48,12),"AI FAN ART",font=font(28),fill=t["text"],stroke_width=2,stroke_fill=t["background"])
+    d.rounded_rectangle((38,top,1042,top_end),radius=36,fill=rgba(t["card"],150))
+    y=draw_block(g,top+16,t["accent"])
     draw_block(n,y+8,t["text"])
-    question_overlay(d,pic,t)
+    question_overlay(d,pic,t,(x,fy+shift,fw,fh))
     q=block("What if "+display_name(m)+" were "+concept_phrase(m)+"?",100,940,3)
     p=block("+ IDOL PROFILE",58,940,1)
     bottom=1680; top=bottom-(q[2]*len(q[1])+p[2]+76)
-    d.rounded_rectangle((38,top,1042,bottom),radius=42,fill=rgba(t["card"],245))
+    d.rounded_rectangle((38,top,1042,bottom),radius=42,fill=rgba(t["card"],150))
     y=draw_block(q,top+30,t["text"])
     draw_block(p,y+12,t["accent"])
     return canvas
@@ -288,6 +296,14 @@ def audio(path,duration,events):
     with wave.open(str(path),"wb") as w:
         w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes(samples.tobytes())
 
+def cover_source(episode,photo):
+    clean=photo.copy()
+    strip=episode/".cover-top.png"
+    if strip.is_file():
+        with Image.open(strip) as edge:
+            clean.paste(edge,(0,0))
+    return clean
+
 def render(episode):
     m=json.loads((episode/"metadata.json").read_text())
     for field in ("group_name","idol","gender","birth_date","concept","features"):
@@ -300,7 +316,7 @@ def render(episode):
     v=SETTINGS["video"]
     theme=theme_for(m)
     print("Color theme:",theme["name"])
-    first=cover(m,images[1],theme); first.save(episode/"thumbnail.jpg",quality=92,optimize=True)
+    first=cover(m,cover_source(episode,images[1]),theme); first.save(episode/"thumbnail.jpg",quality=92,optimize=True)
     if (episode/"thumbnail.jpg").stat().st_size>2_000_000:
         first.save(episode/"thumbnail.jpg",quality=80,optimize=True)
     if not shutil.which("ffmpeg"):raise RuntimeError("FFmpeg is required")
