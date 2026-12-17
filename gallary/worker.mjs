@@ -19,7 +19,7 @@ async function report(req,env){
  const raw=await req.text();if(raw.length>8192)return json({error:'Too large'},413);
  let data;try{data=JSON.parse(raw)}catch{return json({error:'Invalid report'},400)}
  const date=String(data?.date||'');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['discovery','male','female'].includes(data?.kind))return json({error:'Invalid report date or kind'},400);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!['discovery','h03','male','h15','female'].includes(data?.kind))return json({error:'Invalid report date or kind'},400);
  const clean={date,kind:data.kind};
  if(data.kind==='discovery'){
   for(const k of ['candidate_count','approved_matches','male','female']){if(!Number.isSafeInteger(data[k])||data[k]<0||data[k]>100000)return json({error:'Invalid counts'},400);clean[k]=data[k]}
@@ -42,7 +42,7 @@ async function adminStatus(req,env){
  const [episodes,images,reports,recent]=await Promise.all([
   env.DB.prepare("SELECT COUNT(*) AS count FROM episodes").first(),
   env.DB.prepare("SELECT COUNT(*) AS count FROM images").first(),
-  env.DB.prepare("SELECT payload,updated_at FROM automation_status ORDER BY id DESC LIMIT 45").all(),
+  env.DB.prepare("SELECT payload,updated_at FROM automation_status ORDER BY updated_at DESC LIMIT 90").all(),
   env.DB.prepare("SELECT id,idol,group_name,concept,created_at FROM episodes ORDER BY created_at DESC LIMIT 30").all()
  ]);
  return json({episodes:episodes.count,images:images.count,reports:reports.results.map(x=>({...JSON.parse(x.payload),updated_at:x.updated_at})),recent:recent.results});
@@ -54,7 +54,7 @@ const sampleTypes={"short.mp4":"video/mp4","thumbnail.jpg":"image/jpeg","metadat
 const sampleLimits={"short.mp4":65*1048576,"thumbnail.jpg":2*1048576,"metadata.json":32768,"ready":4096};
 const digest=async bytes=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sampleTransfer(req,env,p){
- const m=/^\/api\/(admin\/public-sample|public-sample)\/(\d{4}-\d{2}-\d{2}-(?:male|female))\/(short\.mp4|thumbnail\.jpg|metadata\.json|ready)$/.exec(p);
+ const m=/^\/api\/(admin\/public-sample|public-sample)\/(\d{4}-\d{2}-\d{2}-(?:h03|male|h15|female))\/(short\.mp4|thumbnail\.jpg|metadata\.json|ready)$/.exec(p);
  if(!m)return json({error:"Not found"},404);
  const [,mode,id,name]=m;
  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10),yesterday=new Date(Date.now()+9*3600000-86400000).toISOString().slice(0,10);

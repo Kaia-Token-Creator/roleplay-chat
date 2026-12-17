@@ -3,6 +3,7 @@ import hashlib,json,time
 from pathlib import Path
 from urllib.request import Request,build_opener
 from urllib.error import HTTPError,URLError
+from episode_slots import SLOT_ID
 from worker_image import NoRedirect
 ROOT="https://gallary.roleplay-chat.com/api/public-sample/"
 SLOT="2026-12-16-male"
@@ -12,8 +13,7 @@ def get(name,limit,slot=SLOT):
     if len(data)>limit:raise RuntimeError("Transfer exceeds limit")
     return data
 def acquire(out,slot=SLOT):
-    import re
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}-(male|female)",slot):raise ValueError("Invalid slot")
+    if not SLOT_ID.fullmatch(slot):raise ValueError("Invalid slot")
     out.mkdir(parents=True,exist_ok=True)
     for _ in range(120):
         try:

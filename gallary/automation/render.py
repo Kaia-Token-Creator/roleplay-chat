@@ -1,5 +1,6 @@
 """Render a vertical K-POP What If episode from reviewed generated images. No network or AI calls."""
 import argparse
+from episode_slots import HOURS,SLOT_ID
 import datetime as dt
 import hashlib
 import re
@@ -22,11 +23,16 @@ THEMES=SETTINGS["video"]["colorThemes"]
 DEFAULT_THEME=THEMES[0]
 
 def theme_for(m):
-    # Two slots per KST day; cycle all five palettes without adjacent repeats.
+    # Keep historical palettes and continue the five-color cycle at six-hour intervals.
     key=str(m.get("id",""))
-    slot=re.fullmatch(r"(\d{4}-\d{2}-\d{2})-(male|female)",key)
+    slot=SLOT_ID.fullmatch(key)
     if slot:
-        index=2*dt.date.fromisoformat(slot[1]).toordinal()+(slot[2]=="female")
+        day=dt.date.fromisoformat(slot[1])
+        transition=dt.date(2026,12,17)
+        if day<transition:
+            index=2*day.toordinal()+(slot[2]=="female")
+        else:
+            index=2*transition.toordinal()+4*(day-transition).days+(HOURS[slot[2]]-9)//6
     else:
         index=int.from_bytes(hashlib.sha256(key.encode()).digest()[:4],"big")
     return THEMES[index%len(THEMES)]

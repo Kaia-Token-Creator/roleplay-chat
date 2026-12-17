@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 from urllib.error import HTTPError
+from episode_slots import SLOTS,SLOT_ID
 from episode_seo import description,youtube_tags
 
 UPLOAD_SCOPE="https://www.googleapis.com/auth/youtube.upload"
@@ -81,9 +82,10 @@ def inspect_latest(api):
     import datetime as dt
     kst=dt.timezone(dt.timedelta(hours=9))
     now=dt.datetime.now(kst)
-    target=now.replace(hour=9 if 9<=now.hour<21 else 21,minute=0,second=0,microsecond=0)
+    hour,key=next(((h,k) for h,k in SLOTS if h<=now.hour),SLOTS[0])
+    target=now.replace(hour=hour,minute=0,second=0,microsecond=0)
     if target>now:target-=dt.timedelta(days=1)
-    slot=str(target.date())+("-male" if target.hour==9 else "-female")
+    slot=str(target.date())+"-"+key
     marker="KPOP episode: "+slot
     videos=recent_videos(api)
     found=0
@@ -122,7 +124,7 @@ def upload(episode,privacy):
         raise SystemExit("Existing state differs from requested channel or visibility; inspect manually")
     if state.get("status")=="upload_requested" and not state.get("video_id"):
         raise SystemExit("Previous upload outcome unknown. Inspect YouTube Studio before resetting state.")
-    if not state.get("video_id") and re.fullmatch(r"\d{4}-\d{2}-\d{2}-(male|female)",metadata.get("id","")):
+    if not state.get("video_id") and SLOT_ID.fullmatch(metadata.get("id","")):
         prior=find_slot_video(api,metadata["id"])
         if prior:
             state={"status":"uploaded","channel":expected,"privacy":privacy,"video_id":prior}

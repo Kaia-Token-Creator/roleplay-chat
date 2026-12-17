@@ -40,8 +40,8 @@ class RenderTests(unittest.TestCase):
     def test_color_rotation(self):
         import datetime as dt
         from PIL import ImageColor
-        date=dt.date(2026,12,16)
-        ids=[(date+dt.timedelta(days=i//2)).isoformat()+"-"+("male" if i%2==0 else "female") for i in range(10)]
+        date=dt.date(2026,12,18)
+        ids=[(date+dt.timedelta(days=i//4)).isoformat()+"-"+("h03","male","h15","female")[i%4] for i in range(10)]
         names=[theme_for({"id":key})["name"] for key in ids]
         self.assertEqual(len(set(names[:5])),5)
         self.assertEqual(names[:5],names[5:])

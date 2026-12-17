@@ -1,11 +1,21 @@
 {
   "enabled": true,
-  "dailyEpisodes": 2,
+  "dailyEpisodes": 4,
   "timezone": "Asia/Seoul",
   "schedule": [
     {
+      "time": "03:00",
+      "slot": "h03",
+      "selection": "random_all_genders"
+    },
+    {
       "time": "09:00",
       "slot": "male",
+      "selection": "random_all_genders"
+    },
+    {
+      "time": "15:00",
+      "slot": "h15",
       "selection": "random_all_genders"
     },
     {
@@ -15,7 +25,7 @@
     }
   ],
   "image": {
-    "model": "gpt-image-2.6-sunburst",
+    "model": "gpt-image-2.5-sunburst",
     "quality": "medium",
     "count": 4,
     "reference": "original_for_each_edit",
@@ -36,7 +46,7 @@
         3
       ]
     },
-    "maxAttemptsPerDay": 24,
+    "maxAttemptsPerDay": 48,
     "retryPolicy": "transient_errors_only_keep_successful_images",
     "preserveActualAge": true,
     "youthConcepts": [
@@ -176,6 +186,6 @@
       "group": "ILLIT",
       "preferDistinctMembers": true
     },
-    "legacySlotIds": "male/female denote AM/PM time slots only"
+    "legacySlotIds": "male = 09:00 and female = 21:00 KST. All four slot keys are independent of performer gender."
   }
 }

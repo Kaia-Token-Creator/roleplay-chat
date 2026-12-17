@@ -32,3 +32,15 @@ test("8-character password including punctuation, while ingestion stays 32+",asy
  env.ADMIN_TOKEN="A!b@c#d";assert.equal((await worker.fetch(request("/api/admin/status",env.ADMIN_TOKEN),env)).status,401);
  env.INGEST_TOKEN="A!b@c#d$";assert.equal((await worker.fetch(request("/api/admin/ingest-health",env.INGEST_TOKEN),env)).status,401);
 });
+test("all four production keys support independent reports and gallery transfers",async()=>{
+ const env=fixture(),day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+ env.IMAGES.head=async()=>({size:1});
+ env.IMAGES.get=async()=>({body:"x",size:1});
+ for(const kind of ["h03","male","h15","female"]){
+  assert.equal((await worker.fetch(request("/api/admin/report",ingest,{date:day,kind,stage:"planned"}),env)).status,200);
+  assert.equal((await worker.fetch(request("/api/public-sample/"+day+"-"+kind+"/ready"),env)).status,200);
+ }
+ const data=await (await worker.fetch(request("/api/admin/status",admin),env)).json();
+ assert.equal(data.reports.length,4);
+ assert.equal((await worker.fetch(request("/api/public-sample/"+day+"-h08/ready"),env)).status,404);
+});

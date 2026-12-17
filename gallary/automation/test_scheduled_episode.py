@@ -23,6 +23,27 @@ class ScheduledTests(unittest.TestCase):
                 db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",("2026-12-17","male","Q1","doctor","{}"))
                 import sqlite3
                 with self.assertRaises(sqlite3.IntegrityError):db.execute("INSERT INTO slots VALUES(?,?,?,?,?)",("2026-12-18","male","Q1","gender swap","{}"))
+    def test_four_kst_slots_and_retry_limits(self):
+        from episode_slots import HOURS,SETTINGS,SLOT_ID
+        from youtube_queue import due,wait_before_slot
+        tz=ZoneInfo("Asia/Seoul")
+        self.assertEqual(HOURS,{"h03":3,"male":9,"h15":15,"female":21})
+        cfg=SETTINGS["image"]
+        self.assertEqual((cfg["model"],cfg["quality"]),("gpt-image-2.5-sunburst","medium"))
+        self.assertEqual(len(HOURS)*cfg["count"]*cfg["maxAttemptsPerImage"],48)
+        self.assertEqual(cfg["maxAttemptsPerDay"],48)
+        for key,hour in HOURS.items():
+            now=dt.datetime(2026,12,19,hour,0,tzinfo=tz)
+            day,target=schedule_slot(key,now-dt.timedelta(minutes=22))
+            self.assertEqual(target,now)
+            slot=day.isoformat()+"-"+key
+            self.assertTrue(SLOT_ID.fullmatch(slot))
+            self.assertEqual(next(due(now))[0],slot)
+            self.assertEqual(len(list(due(now))),4)
+            self.assertEqual(wait_before_slot(now-dt.timedelta(minutes=7)),420)
+            with self.assertRaises(RuntimeError):schedule_slot(key,now+dt.timedelta(minutes=90))
+        self.assertFalse(SLOT_ID.fullmatch("2026-12-18-h05"))
+
     def test_schedule(self):
         tz=ZoneInfo("Asia/Seoul")
         day,target=schedule_slot("female",dt.datetime(2026,12,16,20,45,tzinfo=tz))
@@ -38,7 +59,7 @@ class ScheduledTests(unittest.TestCase):
                 self.assertEqual(reserve_first_female(db,state,set()),m)
                 with self.assertRaises(RuntimeError):reserve_first_female(db,state,{("Q2","gender swap")})
 
-    def test_mixed_gender_pool_keeps_two_independent_time_slots(self):
+    def test_mixed_gender_pool_for_all_time_slots(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"ref.jpg";p.write_bytes(b"x")
             day=dt.date(2026,12,18)

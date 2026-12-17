@@ -5,6 +5,7 @@ from subprocess import run
 from zoneinfo import ZoneInfo
 from urllib.request import Request,build_opener
 from PIL import Image
+from episode_slots import HOURS
 from select_idol import connect,manifest,selection_weight,trend_is_fresh
 from generate import SETTINGS,generate,validate,write_image
 from age_style import eligible_concepts
@@ -140,12 +141,12 @@ def stage_youtube(episode,m):
     atomic(episode/"transfer-ready.json",ready)
 def schedule_slot(gender,now=None):
     now=now or dt.datetime.now(KST)
-    target=now.replace(hour=9 if gender=="male" else 21,minute=0,second=0,microsecond=0)
+    target=now.replace(hour=HOURS[gender],minute=0,second=0,microsecond=0)
     if not target-dt.timedelta(minutes=25)<=now<target+dt.timedelta(minutes=90):
         raise RuntimeError("Outside scheduled slot window; refusing paid generation")
     return now.date(),target
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--state",type=Path,required=True);p.add_argument("--gender",choices=("male","female"),required=True);p.add_argument("--preflight",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--state",type=Path,required=True);p.add_argument("--gender",choices=tuple(HOURS),required=True);p.add_argument("--preflight",action="store_true");a=p.parse_args()
     os.umask(0o077);state=a.state.resolve()
     if not SETTINGS["enabled"] or not SETTINGS["publish"]["youtube"]["automaticEnabled"]:raise RuntimeError("Automatic operation disabled")
     if a.preflight:

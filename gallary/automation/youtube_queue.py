@@ -7,18 +7,18 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 
+from episode_slots import HOURS,SLOTS
 import public_sample_fetch
 import youtube
 from worker_image import NoRedirect
 
 KST = dt.timezone(dt.timedelta(hours=9))
-FIRST = dt.datetime(2026, 12, 17, 21, tzinfo=KST)  # Earlier episodes already handled.
+FIRST = dt.datetime(2026, 12, 17, 15, tzinfo=KST)  # Earlier episodes already handled.
 WINDOW = dt.timedelta(hours=24)
-SLOTS = ((21, "female"), (9, "male"))  # Legacy storage keys only.
 
 
 def due(now, manual="", date=""):
-    if manual and manual not in ("male", "female"):
+    if manual and manual not in HOURS:
         raise ValueError("Invalid slot")
     for offset in (0, 1):
         day = now.date() - dt.timedelta(days=offset)

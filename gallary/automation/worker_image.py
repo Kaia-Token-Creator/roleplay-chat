@@ -3,6 +3,7 @@ import json
 import os
 import re
 import uuid
+from episode_slots import SETTINGS,SLOT_ID
 from urllib.request import Request,build_opener,HTTPRedirectHandler
 from urllib.error import HTTPError
 
@@ -25,11 +26,16 @@ def health():
     req=Request(BASE+"health",headers={"Authorization":"Bearer "+token(),"User-Agent":USER_AGENT})
     with OPENER.open(req,timeout=25) as r:
         data=json.load(r)
-    if not data.get("ok") or data.get("version")!=2 or data.get("maxAttemptsPerImage")!=3 or data.get("maxAttemptsPerDay")!=24:raise RuntimeError("Unexpected KPOP bridge health")
+    image_cfg=SETTINGS["image"]
+    expected={"ok":True,"version":2,"model":image_cfg["model"],"quality":image_cfg["quality"],
+              "maxSlotsPerDay":SETTINGS["dailyEpisodes"],"maxImagesPerSlot":image_cfg["count"],
+              "maxAttemptsPerImage":image_cfg["maxAttemptsPerImage"],"maxAttemptsPerDay":image_cfg["maxAttemptsPerDay"]}
+    if any(data.get(k)!=v for k,v in expected.items()):
+        raise RuntimeError("Unexpected KPOP bridge model, quality or limits")
     return data
 
 def image(m,position,reference,ext,*,cached_only=False):
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}-(male|female)",m["id"]) or position not in range(4):
+    if not SLOT_ID.fullmatch(m["id"]) or position not in range(4):
         raise ValueError("Invalid bridge slot")
     boundary=uuid.uuid4().hex
     safe={k:m[k] for k in ("id","idol","group_name","gender","birth_date","concept","rights_reference","reference_approved","distribution_approved")}

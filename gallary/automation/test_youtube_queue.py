@@ -5,8 +5,8 @@ import youtube_queue as q
 
 class QueueTests(unittest.TestCase):
     def test_delayed_morning_and_overnight(self):
-        for day,hour,minute,key in [(18,11,49,"2026-12-18-male"),(18,17,48,"2026-12-18-male"),
-                                    (18,5,48,"2026-12-17-female"),(18,21,0,"2026-12-18-female")]:
+        for day,hour,minute,key in [(18,11,49,"2026-12-18-male"),(18,17,48,"2026-12-18-h15"),
+                                    (18,5,48,"2026-12-18-h03"),(18,1,12,"2026-12-17-female"),(18,21,0,"2026-12-18-female")]:
             now=dt.datetime(2026,12,day,hour,minute,tzinfo=q.KST)
             self.assertEqual(next(q.due(now))[0],key)
             self.assertTrue(all(dt.timedelta()<=age<q.WINDOW for _,age in q.due(now)))
