@@ -37,8 +37,8 @@
     "watermark": {
       "asset": "assets/roleplay-watermark.png",
       "position": "top_right",
-      "widthFraction": 0.6,
-      "topFraction": 0.05,
+      "widthFraction": 0.50,
+      "topFraction": 0.006,
       "marginFraction": 0.03,
       "opacity": 0.95,
       "positions": [
