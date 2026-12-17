@@ -172,7 +172,7 @@ def cover(m,pic,theme=None):
         return y
     g=block(english_label(m["group_name"]),94,950,1)
     n=block(display_name(m),90,950,2)
-    top=145;top_end=top+48+g[2]*len(g[1])+n[2]*len(n[1])+8
+    top=266;top_end=top+48+g[2]*len(g[1])+n[2]*len(n[1])+8
     d.rounded_rectangle((38,top,1042,top_end),radius=36,fill=rgba(t["card"],235))
     y=draw_block(g,top+22,t["accent"])
     draw_block(n,y+8,t["text"])
