@@ -1,0 +1,13 @@
+# K-POP WHAT IF / Gallary
+Independent Cloudflare Worker with D1 metadata and private R2 images. The production menu link is staged on this branch only. Do not merge it until the custom domain responds.
+## Deploy
+1. With the existing Cloudflare account credentials, create D1 roleplay-gallary and R2 roleplay-gallary-images. Replace the D1 placeholder in wrangler.toml.
+2. From gallary/: npx wrangler d1 execute roleplay-gallary --remote --file=schema.sql
+3. Set a unique 32+ character INGEST_TOKEN using npx wrangler secret put INGEST_TOKEN, then npx wrangler deploy. Confirm the custom domain and TLS.
+4. Verify GET /api/images, gallery search, individual image routes and downloads, and sitemap before enabling the menu link on main.
+5. POST /api/admin/publish: Authorization Bearer INGEST_TOKEN, multipart form with metadata JSON (id, idol, group_name, concept, title, tags, rights_reference, distribution_approved=true), image1..3 and thumb1..3 (WebP). Profile image0 and thumb0 are rejected. Only publish works approved for commercial derivative distribution including download. Raw reference images must never be uploaded. The API returns 201 on success or 200 for an already published episode.
+## Automation
+See automation/settings.json for agreed defaults. The current branch does not start scheduled jobs or publish to social platforms. Existing Instagram uploader and runner credentials must be verified in their actual execution environment; keep the new YouTube OAuth identity separate. Never replace existing channel credentials. For each episode, use a verified adult member and approved source, verify public profile facts, generate four independent edits from that original (never the AI profile), export four 1080x1920 WebP images, with thumbnails and watermark for the three concept images only; the clean profile is video-only, render the video, then publish only after rights and quality validation. AI disclosure does not replace permission. Do not publish real-looking political endorsement or misleading factual claims. No paid test is performed by this branch.
+
+## OAuth verification preparation
+The homepage, /privacy/ and /terms/ describe the actual planned owner-only upload integration, its data use and NCII restrictions. Before submission, deploy and confirm public HTTPS access to all three pages; review the policy against the final uploader, hosting, storage, retention and operational practices. Do not claim the uploader is active before it is implemented. Use the KPOP WHAT IF app name and matching branding. Ensure domain ownership and compliance issues are genuinely resolved before requesting review.

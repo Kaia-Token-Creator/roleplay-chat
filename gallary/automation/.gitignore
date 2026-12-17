@@ -1,0 +1,5 @@
+__pycache__/
+outputs/
+references/
+*.local.json
+.env

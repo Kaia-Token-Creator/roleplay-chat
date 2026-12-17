@@ -1,0 +1,192 @@
+{
+  "enabled": true,
+  "dailyEpisodes": 4,
+  "timezone": "Asia/Seoul",
+  "schedule": [
+    {
+      "time": "03:00",
+      "slot": "h03",
+      "selection": "random_all_genders"
+    },
+    {
+      "time": "09:00",
+      "slot": "male",
+      "selection": "random_all_genders"
+    },
+    {
+      "time": "15:00",
+      "slot": "h15",
+      "selection": "random_all_genders"
+    },
+    {
+      "time": "21:00",
+      "slot": "female",
+      "selection": "random_all_genders"
+    }
+  ],
+  "image": {
+    "model": "gpt-image-2.5-sunburst",
+    "quality": "medium",
+    "count": 4,
+    "reference": "original_for_each_edit",
+    "output": [
+      1080,
+      1920
+    ],
+    "maxAttemptsPerImage": 3,
+    "watermark": {
+      "asset": "assets/roleplay-watermark.png",
+      "position": "top_right",
+      "widthFraction": 0.6,
+      "topFraction": 0.05,
+      "marginFraction": 0.03,
+      "opacity": 0.95,
+      "positions": [
+        1,
+        2,
+        3
+      ]
+    },
+    "maxAttemptsPerDay": 48,
+    "retryPolicy": "transient_errors_only_keep_successful_images",
+    "preserveActualAge": true,
+    "youthConcepts": [
+      "gender swap",
+      "student",
+      "pirate",
+      "wizard",
+      "royalty",
+      "knight"
+    ]
+  },
+  "concepts": [
+    "gender swap",
+    "student",
+    "soldier",
+    "police officer",
+    "firefighter",
+    "office worker",
+    "doctor",
+    "professor",
+    "hunter",
+    "pirate",
+    "wizard",
+    "royalty",
+    "fitness trainer",
+    "knight",
+    "politician (fictional, no endorsement)",
+    "warrior",
+    "archer",
+    "flight attendant"
+  ],
+  "video": {
+    "firstFrameSeconds": 3,
+    "profile": "typewriter and paginate",
+    "countdownSeconds": 3,
+    "revealSecondsEach": 3,
+    "endSeconds": 5,
+    "endAd": "To download the photos you just saw or see more, visit the link in our profile.",
+    "disclosure": "AI-generated fictional fan art",
+    "profileImagePosition": 0,
+    "transitionSeconds": 2,
+    "profileCharsPerSecond": 22,
+    "profileHoldSeconds": 1.5,
+    "fps": 30,
+    "colorThemes": [
+      {
+        "name": "Midnight Pop",
+        "background": "#13101D",
+        "card": "#30203F",
+        "accent": "#FF7BCB",
+        "highlight": "#FFD166",
+        "text": "#FFFFFF",
+        "muted": "#E8D4F0",
+        "line": "#87529A"
+      },
+      {
+        "name": "Ocean Neon",
+        "background": "#0B1C34",
+        "card": "#153755",
+        "accent": "#6DDCF9",
+        "highlight": "#C4F7A1",
+        "text": "#F4FAFF",
+        "muted": "#C9E0F3",
+        "line": "#397FA6"
+      },
+      {
+        "name": "Emerald Luxe",
+        "background": "#0D2423",
+        "card": "#183E3B",
+        "accent": "#79E7BB",
+        "highlight": "#FFDB91",
+        "text": "#F4FFF9",
+        "muted": "#C1E9DA",
+        "line": "#427F71"
+      },
+      {
+        "name": "Cherry Velvet",
+        "background": "#2A1426",
+        "card": "#51283C",
+        "accent": "#FF9BAD",
+        "highlight": "#FFD6A0",
+        "text": "#FFF6FA",
+        "muted": "#F1C9D8",
+        "line": "#A45777"
+      },
+      {
+        "name": "Lavender Dream",
+        "background": "#1D1C39",
+        "card": "#39345B",
+        "accent": "#C6B4FF",
+        "highlight": "#FFB9E2",
+        "text": "#FAF8FF",
+        "muted": "#DED5F7",
+        "line": "#776BA5"
+      }
+    ],
+    "colorThemeRotation": "kst_daily_slot_round_robin"
+  },
+  "publish": {
+    "youtube": {
+      "categoryId": "24",
+      "defaultPrivacy": "public",
+      "containsSyntheticMedia": true,
+      "thumbnail": "first_frame_after_processing",
+      "credentialPrefix": "KPOP_YOUTUBE_",
+      "automaticEnabled": true,
+      "channelId": "UC0igObQWarwYlJuPTj3NFrw"
+    },
+    "instagram": "reuse_existing_roleplay_chat_credentials",
+    "gallery": "gallary.roleplay-chat.com",
+    "galleryImagePositions": [
+      1,
+      2,
+      3
+    ]
+  },
+  "rights": {
+    "adultOnly": false,
+    "sourcePermissionRequired": true,
+    "downloadPermissionRequired": true
+  },
+  "discovery": {
+    "schedule": "weekly",
+    "weekday": "Monday",
+    "time": "06:00",
+    "timezone": "Asia/Seoul",
+    "maxSnapshotAgeDays": 7,
+    "referenceTargetPerGender": 8,
+    "maxReferenceChecksPerGender": 35,
+    "refreshPerEpisode": false
+  },
+  "duplicatePolicy": "member_id_and_concept_only",
+  "selection": {
+    "mode": "uniform_random_member_then_unused_concept",
+    "override": {
+      "date": "2026-12-17",
+      "group": "ILLIT",
+      "preferDistinctMembers": true
+    },
+    "legacySlotIds": "male = 09:00 and female = 21:00 KST. All four slot keys are independent of performer gender."
+  }
+}

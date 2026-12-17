@@ -1,0 +1,16 @@
+name = "roleplay-gallary"
+main = "worker.mjs"
+compatibility_date = "2026-12-16"
+workers_dev = true
+routes = [{ pattern = "gallary.roleplay-chat.com", custom_domain = true }]
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+[[d1_databases]]
+binding = "DB"
+database_name = "roleplay-gallary"
+database_id = "276c8141-93a6-402a-b473-31be4236a8e3"
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "roleplay-gallary-images"
