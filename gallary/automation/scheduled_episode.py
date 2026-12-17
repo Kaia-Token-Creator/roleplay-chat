@@ -197,6 +197,7 @@ def main():
                 duration=render(episode)
                 if not 10<=duration<=180:raise RuntimeError("Unexpected video duration")
                 atomic(episode/"rendered.json",{"duration":duration})
+            (episode/".cover-top.png").unlink(missing_ok=True)
             report("rendered")
             delay=(target-dt.datetime.now(KST)).total_seconds()
             if delay>0:time.sleep(delay)
