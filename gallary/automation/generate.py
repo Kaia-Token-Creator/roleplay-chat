@@ -65,6 +65,12 @@ def write_image(raw, full, thumb, *, position):
         if im.width * 16 != im.height * 9:
             raise ValueError("Image API did not return requested 9:16 aspect ratio")
         pic = ImageOps.exif_transpose(im).convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
+        # Retain only the unbranded top edge for the opening frame, outside gallery assets.
+        if position==1:
+            strip=full.parent/".cover-top.png"
+            tmp=strip.with_suffix(".tmp")
+            pic.crop((0,0,SIZE[0],200)).save(tmp,"PNG")
+            tmp.replace(strip)
         if position in SETTINGS["image"]["watermark"]["positions"]:
             from watermark import apply_watermark
             pic = apply_watermark(pic, SETTINGS["image"]["watermark"], ROOT)
