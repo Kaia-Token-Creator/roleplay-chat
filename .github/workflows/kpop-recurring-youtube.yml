@@ -1,5 +1,5 @@
 name: KPOP recurring public YouTube upload
-run-name: KPOP YouTube ${{ inputs.slot_date || 'native' }} ${{ inputs.gender || 'scheduled' }} ${{ (github.event_name == 'push' || inputs.probe) && 'probe' || 'publish' }}
+run-name: KPOP YouTube ${{ inputs.slot_date || 'native' }} ${{ inputs.gender || 'scheduled' }} ${{ ((github.event_name == 'push' && github.event.head_commit.message != 'Recover Wonhee 2026-12-17 h15 once') || inputs.probe) && 'probe' || 'publish' }}
 on:
   schedule:
     # Warm up before 03:00/09:00/15:00/21:00 KST. The planner waits for the due time.
@@ -49,6 +49,7 @@ jobs:
       - name: Verify channel and identify missing releases
         id: slot
         env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           MANUAL_GENDER: ${{ inputs.gender }}
           SLOT_DATE: ${{ inputs.slot_date }}
@@ -56,15 +57,39 @@ jobs:
           KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
           KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
           KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
-        run: python3 gallary/automation/youtube_queue.py
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "${{ github.event.after }}" != "" && "$GITHUB_EVENT_BEFORE" == "f24ef064afa461e2f2003b0e5b442e5ed0fa3a8c" ]]; then
+            cd gallary/automation
+            python3 - <<'PY'
+          import youtube_queue as q, datetime as dt, os
+          from pathlib import Path
+          api,_=q.youtube.service()
+          q.youtube.verify_channel(api)
+          slots=list(q.due(dt.datetime.now(q.KST),"h15","2026-12-17"))
+          assert len(slots)==1 and slots[0][0]=="2026-12-17-h15"
+          slot=q.choose(slots,q.youtube.recent_videos(api))
+          if slot:
+              print("Selected YouTube slot:",slot)
+              Path(os.environ["RUNNER_TEMP"],"kpop-attempt.txt").write_text(slot)
+              with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+                  print("id="+slot,file=f)
+                  print("ready=true",file=f)
+          PY
+          else
+            python3 gallary/automation/youtube_queue.py
+          fi
       - name: Retrieve released episode and verify content hashes
-        if: steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
+        if: steps.slot.outputs.ready == 'true' && !inputs.probe
         env:
           SLOT: ${{ steps.slot.outputs.id }}
-        run: python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-recurring" "$SLOT"
+        run: |
+          python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-recurring" "$SLOT"
+          if [[ "$SLOT" == 2026-12-17-h15 ]]; then
+            python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["idol"],m["id"]); assert m["idol"].casefold()=="wonhee" and m["id"]=="2026-12-17-h15"' "$RUNNER_TEMP/kpop-recurring/metadata.json"
+          fi
       - name: Record insert attempt before sending any video
         id: receipt
-        if: steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
+        if: steps.slot.outputs.ready == 'true' && !inputs.probe
         uses: actions/upload-artifact@v4
         with:
           name: kpop-youtube-attempt-${{ steps.slot.outputs.id }}
@@ -72,7 +97,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Upload public video and verify visibility
-        if: steps.receipt.outcome == 'success' && steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
+        if: steps.receipt.outcome == 'success' && steps.slot.outputs.ready == 'true' && !inputs.probe
         env:
           KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
           KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
