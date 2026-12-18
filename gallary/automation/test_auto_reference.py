@@ -12,3 +12,14 @@ class ReferenceTests(unittest.TestCase):
         self.assertIsNone(source_terms(self.fixture("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/","Personality rights")))
         f=self.fixture("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/");f["reference_url"]="https://evil.example/photo.jpg"
         self.assertIsNone(source_terms(f))
+
+    def test_scan_beyond_old_limits(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from auto_reference import shortlist
+        rows=[dict(gender=g,group_id=str(i),commons_filename=str(i)) for g in ("male","female") for i in range(48)]
+        terms=dict(source="s",license="l",license_url="u",credit="c")
+        with patch("auto_reference.time.sleep"), patch("auto_reference.weight",return_value=0), patch("auto_reference.license_info",side_effect=lambda n:int(n)), patch("auto_reference.source_terms",side_effect=lambda n:terms if n>=36 else None), patch("auto_reference.fetch_reference",return_value="file"):
+            out=shortlist(rows,Path("."))
+        self.assertEqual(len(out),24)
+        self.assertEqual(sum(r["gender"]=="male" for r in out),12)
