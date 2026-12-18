@@ -22,7 +22,10 @@ const available=d=>!d.paused&&d.items.some(pending)
 const changed=r=>{if(!r.meta.changes)fail('작업 상태가 바뀌었습니다. 새로고침하세요.')}
 function update(e,row,d,hold=false){
   const ts=Date.now()
-  return sql(e,'UPDATE yt_queue SET data=?,active=?,lease=?,version=version+1,updated=? WHERE drama=? AND version=?',
+  const query=row.locked
+    ? "UPDATE yt_queue SET data=CASE WHEN active=0 THEN json_set(?1,'$.paused',json('true')) ELSE ?1 END,active=CASE WHEN active=0 THEN 0 ELSE ?2 END,lease=?3,version=version+1,updated=?4 WHERE drama=?5 AND version=?6"
+    : 'UPDATE yt_queue SET data=?,active=?,lease=?,version=version+1,updated=? WHERE drama=? AND version=?'
+  return sql(e,query,
     JSON.stringify(d),+available(d),hold?ts+600000:0,ts,row.drama,row.version)
 }
 async function drop(e,key){
@@ -150,11 +153,9 @@ export async function tick(e,client=youtube){
   if(!row)return
   const lock=await sql(e,'UPDATE yt_queue SET lease=?,version=version+1 WHERE drama=? AND version=? AND active=1',now+600000,row.drama,row.version).run()
   if(!lock.meta.changes)return
-  row.version++
+  row.version++;row.locked=true
   const d=JSON.parse(row.data),i=d.items.find(pending)
   async function save(hold=true){
-    const state=await sql(e,'SELECT active FROM yt_queue WHERE drama=?',row.drama).first()
-    if(!state.active)d.paused=true
     changed(await update(e,row,d,hold).run())
     row.version++
   }
@@ -223,7 +224,7 @@ export async function scheduled(e,time){
   if(e.YOUTUBE_CLIENT_ID&&e.YOUTUBE_CLIENT_SECRET)await tick(e)
   if(new Date(time).getUTCMinutes()===0){
     await init(e)
-    const stale=await list(e,'SELECT k FROM yt_files WHERE claimed=0 AND ts<? LIMIT 100',Date.now()-86400000)
+    const stale=await list(e,'SELECT k FROM yt_files WHERE claimed=0 AND ts<? LIMIT 15',Date.now()-86400000)
     for(const f of stale)await drop(e,f.k)
   }
 }

@@ -84,6 +84,7 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
   }
   const run=button('작품 저장 및 유튜브 공개 업로드',async()=>{
     if(!f.reportValidity()||busy)return
+    if(!values().title.trim()||!values().synopsis.trim()||!values().link.trim().startsWith('https://'))throw Error('제목, 줄거리, HTTPS 링크를 확인하세요.')
     if(!items.length)throw Error('업로드할 ZIP을 선택하세요.')
     if(!loaded||!settings.bucket||!settings.oauth||!settings.linked)throw Error('유튜브 업로드 탭에서 저장소와 채널 연결을 확인하세요.')
     if(save.disabled)throw Error('포스터 처리 중입니다.')
@@ -158,6 +159,11 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
       settings.oauth?(settings.linked?'채널 등록됨':'채널 연결 필요'):'YouTube OAuth 설정 필요',
       settings.ai?'AI 키워드 사용 가능':'키워드 직접 입력'
     ].join(' · '),'muted'))
+    if(!settings.oauth||!settings.bucket){
+      const setup=node('details')
+      setup.append(node('summary','최초 연결 설정 보기'),node('p','Cloudflare에서 R2를 활성화하고 shortdramawatchmore Worker의 SHORTS 바인딩을 확인하세요.'),node('p','Google Cloud에서 YouTube Data API v3를 사용 설정하고 웹 클라이언트의 승인된 리디렉션 URI에 아래 주소를 등록하세요.'),node('code','https://shortdramawatchmore.roleplay-chat.com/api/youtube/callback'),node('p','해시태그 자동 생성은 OPENAI_API_KEY를 설정하면 사용할 수 있어요.'))
+      state.append(setup)
+    }
     if(!settings.oauth)state.append(node('p','Worker 보안 변수에 YOUTUBE_CLIENT_ID와 YOUTUBE_CLIENT_SECRET을 등록하세요.','muted'))
     if(settings.oauth)state.append(button(settings.linked?'채널 다시 연결':'채널 연결',async()=>{
       const w=window.open('about:blank','_blank')

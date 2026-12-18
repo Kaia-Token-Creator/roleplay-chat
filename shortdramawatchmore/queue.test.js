@@ -136,3 +136,22 @@ test('YouTube HTTP 요청 • 공개 한국어, 기호, 아동용 아님, 위치
   assert.equal(job.items[0].state,'done',job.items[0].error)
   assert.equal(seen.at(-1),'/upload/youtube/v3/thumbnails/set')
 })
+test('전송 중 일시정지 요청 보존',async()=>{
+  const {env,yt,run,status,calls}=await seed()
+  yt.thumbnail=async()=>{await call(env,'control',{id:'a',action:'pause'})}
+  await run()
+  assert((await status()).paused)
+  await run()
+  assert.deepEqual(calls,[1])
+})
+test('연결 요청은 한 번만 사용하고 상태 응답에서 토큰 제외',async t=>{
+  const {env,db}=setup()
+  const {url}=await call(env,'connect',{})
+  const params=new URL(url).searchParams
+  const redirect=params.get('redirect_uri')+'?code=test&state='+params.get('state')
+  t.mock.method(globalThis,'fetch',async url=>Response.json(url.includes('oauth2')?{access_token:'test',refresh_token:'secret-text'}:{items:[{snippet:{customUrl:'@shortdramawatchmore'}}]}))
+  assert.equal((await worker.fetch(new Request(redirect),env)).status,200)
+  assert.equal((await worker.fetch(new Request(redirect),env)).status,400)
+  assert(!db.prepare("SELECT v FROM yt_config WHERE k='token'").get().v.includes('secret-text'))
+  assert(!JSON.stringify(await call(env,'status')).includes('secret-text'))
+})
