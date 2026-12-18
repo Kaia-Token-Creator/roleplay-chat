@@ -18,3 +18,19 @@ body:has(.watch-dialog[open]){overflow:hidden}
 
 /* Admin-only affiliate portal shortcut */
 header.admin-header{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}header.admin-header .brand{justify-self:start}header.admin-header .header-youtube{justify-self:end}.admin-boost-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 13px;border:1px solid #ffd0da;border-radius:9px;background:#fff4f6;color:#c9002b;font-weight:750;font-size:13px;line-height:1.4;white-space:nowrap;text-decoration:none}.admin-boost-link:hover{background:#ffe4ea}.admin-boost-link:focus-visible{outline:2px solid #c9002b;outline-offset:3px}@media(max-width:560px){header.admin-header{grid-template-columns:1fr auto;gap:0 8px}header.admin-header .admin-boost-link{grid-column:1/-1;grid-row:2;justify-self:center;margin:0 0 10px}header.admin-header .header-youtube{grid-column:2;grid-row:1}}
+.yt-tabs{display:flex;gap:20px;border-bottom:1px solid #ddd;margin:0 0 22px}
+.yt-tabs button{border:0;border-radius:0;color:#666;font-weight:600;padding:11px 2px}
+.yt-tabs .on{color:#111;border-bottom:3px solid #111}
+.yt-box,.yt-job{padding:18px;border:1px solid #ddd;border-radius:14px;margin:6px 0 16px;overflow-wrap:anywhere}
+.yt-box{background:#fafafa}.yt-box label,.yt-box details{margin:12px 0}
+.yt-box button,.yt-job button{font-size:14px;margin:2px 6px 2px 0}
+.yt-box pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6}
+.yt-box summary{cursor:pointer}.yt-box .primary{width:100%}
+.yt-job a{color:#111;text-underline-offset:3px}
+.yt-job progress{width:100%;accent-color:#157f59;display:block;margin:8px 0}
+.yt-line{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;border-top:1px solid #eee;padding:12px 0}
+.yt-line>:first-child{flex:1;min-width:100px}
+.yt-line b{color:#555}.yt-line.done b{color:#147951}.yt-line.failed b,.yt-line.failed small{color:#aa1717}
+.yt-line small{width:100%;color:#666}.yt-line.running b,.yt-line.processing b{color:#175ec0}
+.yt-job .top{gap:8px;flex-wrap:wrap}.yt-job .top a{font-size:13px}
+.yt-progress{font-weight:600;font-size:14px}

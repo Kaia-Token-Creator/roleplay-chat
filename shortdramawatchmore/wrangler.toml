@@ -12,3 +12,9 @@ html_handling = "none"
 binding = "DB"
 database_name = "shortdramawatchmore"
 database_id = "cfb3e4ef-4144-4012-8b04-b12fadb2d19f"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[r2_buckets]]
+binding = "SHORTS"
