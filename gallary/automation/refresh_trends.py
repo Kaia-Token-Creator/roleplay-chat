@@ -37,14 +37,30 @@ def overlay(approved,candidates,day):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--state",type=Path,required=True)
+    p.add_argument("--expand-current",action="store_true")
     a=p.parse_args();state=a.state.resolve()
     os.umask(0o077)
     day=dt.datetime.now(ZoneInfo("Asia/Seoul")).date()
-    data=collect(day,40,20)
-    atomic(state/"snapshots"/(day.isoformat()+".json"),data)
-    atomic(state/"candidates.json",data)
-    references=shortlist(data,state,per_gender=SETTINGS["discovery"]["referenceTargetPerGender"],max_checks=SETTINGS["discovery"]["maxReferenceChecksPerGender"])
-    atomic(state/"auto-reference-roster.json",references)
+    previous=state/"auto-reference-roster.json"
+    if a.expand_current:
+        data=json.loads((state/"candidates.json").read_text())
+        day=dt.date.fromisoformat(data[0]["trend_date"])
+        age=(dt.datetime.now(ZoneInfo("Asia/Seoul")).date()-day).days
+        if not 0<=age<=SETTINGS["discovery"]["maxSnapshotAgeDays"]:
+            raise RuntimeError("Expired snapshot; use weekly refresh")
+    else:
+        data=collect(day,40,0)
+    references=shortlist(data,state)
+    if not references:raise RuntimeError("No usable reference photos; keeping existing roster")
+    if a.expand_current and previous.is_file():
+        old=json.loads(previous.read_text())
+        print("Previous roster",len(old),"snapshot",day,flush=True)
+        if len({r["profile_source"] for r in references})<len({r["profile_source"] for r in old}):
+            raise RuntimeError("Incomplete expansion; preserving existing roster")
+    if not a.expand_current:
+        atomic(state/"snapshots"/(day.isoformat()+".json"),data)
+        atomic(state/"candidates.json",data)
+    atomic(previous,references)
     print("Automatically sourced licensed reference photos:",len(references),flush=True)
     approved=state/"approved-roster.json"
     eligible=overlay(json.loads(approved.read_text()),data,day) if approved.exists() else []
