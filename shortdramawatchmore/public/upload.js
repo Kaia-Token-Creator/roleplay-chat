@@ -28,7 +28,7 @@ function field(label,n){
   return l
 }
 const key=i=>i.episode+'-'+i.part
-const labels={queued:'대기',running:'진행 중',processing:'처리 중',failed:'실패',done:'성공'}
+const labels={retrying:'자동 재시도 대기',queued:'대기',running:'진행 중',processing:'처리 중',failed:'실패',done:'성공'}
 function renderJob(j,act){
   const box=node('section',null,'yt-job')
   const head=node('div',null,'top')
@@ -38,12 +38,16 @@ function renderJob(j,act){
   const done=count('done'),failed=count('failed')
   const bar=node('progress')
   bar.max=n;bar.value=done
-  const caption=node('strong','전체 '+n+'　성공 '+done+'　실패 '+failed+'　대기 '+count('queued')+'　진행 '+(count('running')+count('processing')))
+  const caption=node('strong','전체 '+n+'　성공 '+done+'　실패 '+failed+'　대기 '+ (count('queued')+count('retrying'))+'　진행 '+(count('running')+count('processing')))
   box.append(head,caption,bar)
-  if(j.paused)box.append(node('p','일시정지됨','error'))
+  const current=j.items.find(i=>i.state!=='done')
+  const stopped=current?.state==='failed'
+  if(stopped)box.append(node('p','업로드 중지 · '+current.episode+'화 '+current.part+' 재시도 후 다음 편이 진행됩니다.','error'))
+  else if(j.paused)box.append(node('p','일시정지됨','error'))
+  else if(current?.state==='retrying')box.append(node('p','자동 재시도 '+current.retries+'/'+j.retryLimit+'회 · '+new Date(j.until).toLocaleTimeString('ko-KR')+' 이후 예정'))
   else if(j.until>Date.now())box.append(node('p','한도 대기 · '+new Date(j.until).toLocaleString('ko-KR')+' 재개 예정'))
   const tools=node('div',null,'tools')
-  if(done+failed<n)tools.append(button(j.paused?'계속하기':'일시정지',()=>act(j,j.paused?'resume':'pause')))
+  if(!stopped&&done+failed<n)tools.append(button(j.paused?'계속하기':'일시정지',()=>act(j,j.paused?'resume':'pause')))
   if(failed)tools.append(button('실패 건 재시도',()=>act(j,'retry')))
   box.append(tools)
   for(const i of j.items){
@@ -51,7 +55,8 @@ function renderJob(j,act){
     const name=i.episode+'화 '+i.part+'　'+i.title
     r.append(i.id?link(name+' ↗','https://youtu.be/'+i.id):node('span',name),node('b',i.state==='running'?i.step:labels[i.state]))
     if(i.cancel&&!j.busy)r.append(button('취소',()=>confirm('이 영상을 대기열에서 제거할까요?')&&act(j,'cancel',key(i))))
-    if(i.state==='failed')r.append(button('재시도',()=>act(j,'retry',key(i))))
+    if(i.state==='failed'&&i===current)r.append(button('재시도',()=>act(j,'retry',key(i))))
+    if(i.state==='failed'&&i.retries)r.append(node('small','자동 재시도 '+i.retries+'회 실패'))
     if(i.error)r.append(node('small',(i.state==='done'?'이전 오류 · ':'')+i.error+' · '+new Date(i.errorAt||i.at).toLocaleString('ko-KR')))
     box.append(r)
   }

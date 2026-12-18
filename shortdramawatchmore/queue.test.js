@@ -49,9 +49,9 @@ test('숫자 순서, 중복과 동시 실행 차단, 썸네일만 재시도',asy
   await assert.rejects(enqueue(env,payload))
   yt.thumbnail=async()=>{throw Error('thumbnail')}
   await Promise.all([run(),run()])
-  assert.equal((await status()).items[0].state,'failed')
+  assert.equal((await status()).items[0].state,'retrying')
   yt.thumbnail=async()=>{}
-  await call(env,'control',{action:'retry',id:'a'})
+  db.exec("UPDATE yt_queue SET data=json_set(data,'$.until',0)")
   await run();await run();await run()
   assert.deepEqual(calls,[1,2,10])
   assert((await status()).items.every(i=>i.state==='done'))
@@ -75,11 +75,11 @@ test('한도 대기, 일시정지, 취소, 공개 확인',async()=>{
   assert.deepEqual(calls,[2])
 })
 test('응답 유실 시 원래 세션 재사용',async()=>{
-  const {run,status,yt,env}=await seed()
+  const {run,status,yt,env,db}=await seed()
   yt.send=async()=>{throw Error('network')}
   await run()
   assert(!JSON.stringify(await status()).includes('session1'))
-  await call(env,'control',{id:'a',action:'retry'})
+  db.exec("UPDATE yt_queue SET data=json_set(data,'$.until',0)")
   yt.start=async()=>{throw Error('duplicate')}
   yt.send=async(i,fresh)=>{assert.equal(fresh,false);return 'v1'}
   await run()
@@ -154,4 +154,35 @@ test('연결 요청은 한 번만 사용하고 상태 응답에서 토큰 제외
   assert.equal((await worker.fetch(new Request(redirect),env)).status,400)
   assert(!db.prepare("SELECT v FROM yt_config WHERE k='token'").get().v.includes('secret-text'))
   assert(!JSON.stringify(await call(env,'status')).includes('secret-text'))
+})
+test('404 blocks later episodes through three retries and manual recovery',async t=>{
+  const {env,run,status,calls,yt}=await seed()
+  let now=Date.now(),adds=0
+  t.mock.method(Date,'now',()=>now)
+  yt.add=async(list,id)=>{assert.equal(id,'v1');adds++;throw Error('404 videoNotFound')}
+  for(let n=1;n<=3;n++){
+    await run()
+    const j=await status()
+    assert.equal(j.items[0].retries,n)
+    assert.equal(j.until,now+60000)
+    now+=59999;await run();assert.equal(adds,n);now++
+  }
+  await run()
+  assert.equal(adds,4)
+  assert.equal((await status()).paused,true)
+  assert.equal((await status()).items[0].state,'failed')
+  assert((await call(env,'control',{action:'resume',id:'a'})).error)
+  now+=3600000;await run()
+  assert.deepEqual(calls,[1])
+  yt.add=async()=>{}
+  await call(env,'control',{action:'retry',id:'a',slot:'1-1'})
+  await run();assert.equal((await status()).items[0].state,'done')
+  await run();assert.deepEqual(calls,[1,2])
+})
+test('ambiguous playlist creation never creates a second playlist',async()=>{
+  const {yt,run,status}=await seed()
+  yt.playlist=async()=>{throw Error('lost response')}
+  await run()
+  assert((await status()).uncertain)
+  assert((await status()).paused)
 })

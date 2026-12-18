@@ -17,8 +17,10 @@ export async function callback(e,u){
   catch(err){return new Response(err.message,{status:400,headers:{'Content-Type':'text/plain;charset=utf-8','Referrer-Policy':'no-referrer'}})}
 }
 const slot=i=>i.episode+'-'+i.part
-const pending=i=>['queued','running','processing'].includes(i.state)
-const available=d=>!d.paused&&d.items.some(pending)
+const first=d=>d.items.find(i=>i.state!=='done')
+const blocked=d=>first(d)?.state==='failed'
+const available=d=>!d.paused&&!!first(d)&&!blocked(d)
+const retryLimit=3
 const changed=r=>{if(!r.meta.changes)fail('작업 상태가 바뀌었습니다. 새로고침하세요.')}
 function update(e,row,d,hold=false){
   const ts=Date.now()
@@ -94,7 +96,7 @@ export async function enqueue(e,b){
 }
 function summary(row){
   const d=JSON.parse(row.data)
-  return {drama:row.drama,title:d.title,tags:d.tags,list:d.list,paused:d.paused,busy:row.lease>Date.now(),until:d.until,uncertain:d.creating,items:d.items.map(({episode,part,title,state,id,error,at,step,image,session,errorAt})=>({errorAt,cancel:!id&&!session&&['queued','failed'].includes(state),episode,part,title,state,id,error,at,step,thumbnail:!!image}))}
+  return {drama:row.drama,title:d.title,tags:d.tags,list:d.list,paused:d.paused||blocked(d),retryLimit,busy:row.lease>Date.now(),until:d.until,uncertain:d.creating,items:d.items.map(({episode,part,title,state,id,error,at,step,image,session,errorAt,retries})=>({retries,errorAt,cancel:!id&&!session&&['queued','failed'].includes(state),episode,part,title,state,id,error,at,step,thumbnail:!!image}))}
 }
 async function control(e,b){
   const row=await get(e,b.id)
@@ -114,16 +116,21 @@ async function control(e,b){
     return {ok:true}
   }
   if(b.action==='pause')d.paused=true
-  else if(b.action==='resume'){d.paused=false;d.until=0}
+  else if(b.action==='resume'){
+    if(blocked(d))fail('먼저 실패한 영상을 재시도하세요.')
+    d.paused=false
+    if(first(d)?.state!=='retrying')d.until=0
+  }
   else if(b.action==='retry'){
     if(d.creating){
       if(!/^[\w-]{10,100}$/.test(b.playlist||''))fail('Studio에서 확인한 재생목록 ID를 입력하세요.')
       d.list=b.playlist;d.creating=false
     }
     for(const i of d.items)if(i.state==='failed'&&(!b.slot||slot(i)===b.slot)){
-      i.state='queued';i.attempts=0
+      i.state='queued';i.attempts=0;i.retries=0
     }
-    d.paused=false;d.until=0
+    if(blocked(d))fail('앞서 실패한 영상을 먼저 재시도하세요.')
+    d.paused=false;if(first(d)?.state!=='retrying')d.until=0
   }else fail('작업 유형 오류')
   changed(await update(e,row,d).run())
   return {ok:true}
@@ -149,17 +156,19 @@ export async function tick(e,client=youtube){
   await init(e)
   const now=Date.now()
   await sql(e,"UPDATE yt_queue SET lease=0 WHERE lease>0 AND lease<?",now).run()
-  const row=await sql(e,'SELECT * FROM yt_queue WHERE active=1 AND lease<? AND coalesce(json_extract(data,\'$.until\'),0)<? ORDER BY updated LIMIT 1',now,now).first()
+  const row=await sql(e,'SELECT * FROM yt_queue WHERE active=1 AND lease<? AND coalesce(json_extract(data,\'$.until\'),0)<=? ORDER BY updated LIMIT 1',now,now).first()
   if(!row)return
   const lock=await sql(e,'UPDATE yt_queue SET lease=?,version=version+1 WHERE drama=? AND version=? AND active=1',now+600000,row.drama,row.version).run()
   if(!lock.meta.changes)return
   row.version++;row.locked=true
-  const d=JSON.parse(row.data),i=d.items.find(pending)
+  const d=JSON.parse(row.data),i=first(d)
   async function save(hold=true){
     changed(await update(e,row,d,hold).run())
     row.version++
   }
-  if(!i){await save(false);return}
+  if(blocked(d))d.paused=true
+  if(!i||d.paused){await save(false);return}
+  d.until=0
   i.state='running';i.at=now;i.step='채널 확인'
   try{
     await save()
@@ -210,9 +219,13 @@ export async function tick(e,client=youtube){
     i.at=Date.now();i.errorAt=i.at
     if(err.quota){
       d.until=Date.now()+3600000;i.state='queued'
+    }else if(!d.creating&&(i.retries||0)<retryLimit){
+      i.retries=(i.retries||0)+1
+      i.state='retrying'
+      d.until=i.at+60000
     }else{
       i.state='failed'
-      if(!d.list||i.step==='채널 확인')d.paused=true
+      d.paused=true
     }
     await save(false)
     return
