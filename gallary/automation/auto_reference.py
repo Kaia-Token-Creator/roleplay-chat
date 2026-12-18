@@ -66,7 +66,7 @@ def fetch_reference(terms,directory):
             tmp.chmod(0o600);tmp.replace(dest)
     return str(dest.resolve())
 
-def shortlist(candidates,state,per_gender=3,max_checks=15):
+def shortlist(candidates,state,per_gender=None,max_checks=None):
     """Automatic search/download for private reference preparation, never fake distribution permission."""
     out=[]
     for gender in ("male","female"):
@@ -78,7 +78,8 @@ def shortlist(candidates,state,per_gender=3,max_checks=15):
             if c["group_id"] in seen:others.append(c)
             else:distinct.append(c);seen.add(c["group_id"])
         for c in (distinct+others)[:max_checks]:
-            if count>=per_gender:break
+            if per_gender is not None and count>=per_gender:break
+            time.sleep(.25)
             try:
                 info=c if c.get("reference_url") and c.get("license_metadata") else license_info(c["commons_filename"])
                 terms=source_terms(info)
@@ -92,5 +93,5 @@ def shortlist(candidates,state,per_gender=3,max_checks=15):
                  "source_credit":terms["credit"],"source_license":terms["license"],"source_license_url":terms["license_url"],
                  "source_url":terms["source"],"review_status":"reference_ready_public_distribution_not_verified"}
             out.append(row);count+=1
-            time.sleep(.2)
+        print("Reference scan",gender,"candidates",len(pool),"accepted",count,flush=True)
     return out
