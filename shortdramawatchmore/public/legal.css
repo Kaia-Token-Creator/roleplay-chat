@@ -1,0 +1,14 @@
+body{margin:0;color:#19191b;background:white;font:16px/1.8 system-ui,-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+header{border-bottom:1px solid #eee}
+nav,main,footer{max-width:700px;margin:auto;padding:0 22px}
+nav,nav a{display:flex;align-items:center;gap:10px}
+nav{justify-content:space-between;height:76px}
+nav a{color:#151515;text-decoration:none;font-weight:750}
+nav a:last-child{font-size:14px;font-weight:500}
+h1{font-size:clamp(26px,5vw,34px);margin:42px 0 0;letter-spacing:-.04em}
+h2{margin:32px 0 6px;font-size:20px;line-height:1.45}
+p{margin:6px 0 15px}
+.date,footer{font-size:14px;color:#656569}
+a{color:#8c152a;text-underline-offset:4px}
+footer{border-top:1px solid #eee;padding-block:22px 45px;margin-top:40px}
+footer a{margin-right:20px;color:inherit}
