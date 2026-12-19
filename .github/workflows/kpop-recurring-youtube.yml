@@ -1,5 +1,5 @@
 name: KPOP recurring public YouTube upload
-run-name: KPOP YouTube ${{ github.event_name == 'push' && github.event.head_commit.message == 'Recover only released 2026-12-19 09 KST Kim Woo-seok on YouTube' && '2026-12-19 male recovery' || inputs.gender || 'native' }}
+run-name: KPOP YouTube ${{ inputs.slot_date || 'native' }} ${{ inputs.gender || 'scheduled' }} ${{ (github.event_name == 'push' || inputs.probe) && 'probe' || 'publish' }}
 on:
   schedule:
     # Warm up before 03:00/09:00/15:00/21:00 KST. The planner waits for the due time.
@@ -50,7 +50,6 @@ jobs:
       - name: Verify channel and identify missing releases
         id: slot
         env:
-          RECOVERY: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Recover only released 2026-12-19 09 KST Kim Woo-seok on YouTube' }}
           GH_TOKEN: ${{ github.token }}
           MANUAL_GENDER: ${{ inputs.gender }}
           SLOT_DATE: ${{ inputs.slot_date }}
@@ -59,26 +58,7 @@ jobs:
           KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
           KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
         run: |
-          if [[ "$RECOVERY" == true ]]; then
-            export MANUAL_GENDER=male SLOT_DATE=2026-12-19
-            GITHUB_EVENT_NAME=workflow_dispatch python3 gallary/automation/youtube_queue.py
-            if grep -qx 'ready=true' "$GITHUB_OUTPUT"; then
-              grep -qx 'id=2026-12-19-male' "$GITHUB_OUTPUT" || exit 1
-            else
-              cd gallary/automation
-              python3 - <<'PY'
-          import youtube_queue as q
-          api,_=q.youtube.service()
-          q.youtube.verify_channel(api)
-          matches=[v for v in q.youtube.recent_videos(api) if "KPOP episode: 2026-12-19-male" in v["snippet"].get("description","").splitlines()]
-          assert len(matches)==1 and matches[0]["status"]["privacyStatus"]=="public"
-          print("YouTube video:",matches[0]["id"],"actual visibility: public")
-          PY
-              exit 0
-            fi
-          else
-            python3 gallary/automation/youtube_queue.py
-          fi
+          python3 gallary/automation/youtube_queue.py
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PROBE" != true ]] && ! grep -qx 'ready=true' "$GITHUB_OUTPUT"; then
             # A dated job may succeed only when the matching release is public.
             cd gallary/automation
@@ -94,13 +74,13 @@ jobs:
           PY
           fi
       - name: Retrieve released episode and verify content hashes
-        if: steps.slot.outputs.ready == 'true' && (github.event_name != 'push' || (steps.slot.outputs.id == '2026-12-19-male' && github.event_name == 'push' && github.event.head_commit.message == 'Recover only released 2026-12-19 09 KST Kim Woo-seok on YouTube')) && !inputs.probe
+        if: steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
         env:
           SLOT: ${{ steps.slot.outputs.id }}
         run: python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-recurring" "$SLOT"
       - name: Record insert attempt before sending any video
         id: receipt
-        if: steps.slot.outputs.ready == 'true' && (github.event_name != 'push' || (steps.slot.outputs.id == '2026-12-19-male' && github.event_name == 'push' && github.event.head_commit.message == 'Recover only released 2026-12-19 09 KST Kim Woo-seok on YouTube')) && !inputs.probe
+        if: steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
         uses: actions/upload-artifact@v4
         with:
           name: kpop-youtube-attempt-${{ steps.slot.outputs.id }}
@@ -109,7 +89,7 @@ jobs:
           if-no-files-found: error
       - name: Upload public video and verify visibility
         id: public_upload
-        if: steps.receipt.outcome == 'success' && steps.slot.outputs.ready == 'true' && (github.event_name != 'push' || (steps.slot.outputs.id == '2026-12-19-male' && github.event_name == 'push' && github.event.head_commit.message == 'Recover only released 2026-12-19 09 KST Kim Woo-seok on YouTube')) && !inputs.probe
+        if: steps.receipt.outcome == 'success' && steps.slot.outputs.ready == 'true' && github.event_name != 'push' && !inputs.probe
         env:
           KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
           KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
