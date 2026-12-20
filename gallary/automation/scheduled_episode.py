@@ -5,6 +5,7 @@ from subprocess import run
 from zoneinfo import ZoneInfo
 from urllib.request import Request,build_opener
 from PIL import Image
+from activity import active_rows,draw
 from episode_slots import HOURS
 from select_idol import connect,manifest,selection_weight,trend_is_fresh
 from generate import SETTINGS,generate,validate,write_image
@@ -93,7 +94,7 @@ def reserve(state,gender,day):
         if day.isoformat()==ILLIT_DAY:
             from illit_override import prepare
             rows=prepare(state,day)
-        else:rows=json.loads((state/"auto-reference-roster.json").read_text())
+        else:rows=active_rows(state,json.loads((state/"auto-reference-roster.json").read_text()),day)
         used=set(db.execute("SELECT idol_key,concept FROM slots").fetchall())
         if day.isoformat()+"-"+gender==FIRST_FEMALE:return reserve_first_female(db,state,used)
         candidates=available_pairs(rows,used,None,day)
@@ -104,7 +105,11 @@ def reserve(state,gender,day):
             if distinct:candidates=distinct
         rng=random.SystemRandom()
         while candidates:
-            row,options=rng.choice(candidates)
+            pool=candidates
+            if day.isoformat()>ILLIT_DAY:
+                recent={key for key, in db.execute("SELECT idol_key FROM slots WHERE day>=?",((day-dt.timedelta(days=2)).isoformat(),))}
+                pool=[p for p in candidates if member_key(p[0]) not in recent] or candidates
+            row,options=draw(pool,rng) if day.isoformat()>ILLIT_DAY else rng.choice(pool)
             try:
                 row={**row,"distribution_approved":True,"private_preview":False,"publication_basis":BASIS}
                 concept=rng.choice(options)
@@ -161,6 +166,7 @@ def main():
             if today.isoformat()==ILLIT_DAY:
                 from illit_override import prepare
                 rows=prepare(state,today)
+            if today.isoformat()>ILLIT_DAY:rows=active_rows(state,rows,today)
             options=available_pairs(rows,used,None,today)
             print("Mixed-gender eligible members:",len(options),"unused pairs:",sum(len(cs) for _,cs in options))
             if not options:raise RuntimeError("Cached roster unavailable")
