@@ -11,3 +11,11 @@ class ProfileFactsTests(unittest.TestCase):
         self.assertFalse(usable("Group listed in Wikidata: Twice"))
         self.assertFalse(usable("K-pop performer"))
         self.assertEqual(extract("Fixture is a South Korean singer. She was allegedly dating a singer.","Fixture","fixture"),[])
+
+    def test_verified_group_credit_when_no_biography(self):
+        from profile_facts import research
+        row=dict(group_name="Team",idol="Stage",profile_article="",release_source="https://itunes.apple.com/lookup?id=123",releases=[("2026-11-01","Example - EP")])
+        result=research(row)
+        self.assertEqual(result["features"],['Team released "Example - EP" on 2026-11-01.'])
+        with self.assertRaises(RuntimeError):research({**row,"release_source":""})
+        with self.assertRaises(RuntimeError):research({**row,"releases":[]})
