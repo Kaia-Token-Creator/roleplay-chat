@@ -84,7 +84,7 @@ def reuse_preview(state,episode,m):
         if k in m:meta[k]=m[k]
     atomic(episode/"metadata.json",meta)
     print("Reused four private cached images with current watermark; zero new paid image requests",flush=True)
-def reserve(state,gender,day):
+def reserve(state,gender,day,release_weights=None):
     ledger=state/"slots.sqlite3"
     with connect(ledger) as db:
         db.execute("BEGIN IMMEDIATE")
@@ -109,7 +109,7 @@ def reserve(state,gender,day):
             if day.isoformat()>ILLIT_DAY:
                 recent={key for key, in db.execute("SELECT idol_key FROM slots WHERE day>=?",((day-dt.timedelta(days=2)).isoformat(),))}
                 pool=[p for p in candidates if member_key(p[0]) not in recent] or candidates
-            row,options=draw(pool,rng) if day.isoformat()>ILLIT_DAY else rng.choice(pool)
+            row,options=draw(pool,rng,release_weights) if day.isoformat()>ILLIT_DAY else rng.choice(pool)
             try:
                 row={**row,"distribution_approved":True,"private_preview":False,"publication_basis":BASIS}
                 concept=rng.choice(options)
@@ -182,7 +182,15 @@ def main():
             print("Slot already completed; no duplicate publication",flush=True)
             return
         if not health().get("paidGenerationEnabled"):raise RuntimeError("Production bridge disabled")
-        m=reserve(state,a.gender,day)
+        weights={}
+        if day.isoformat()>ILLIT_DAY:
+            from release_priority import boosts
+            with connect(state/"slots.sqlite3") as db:
+                reserved=db.execute("SELECT 1 FROM slots WHERE day=? AND gender=?",(day.isoformat(),a.gender)).fetchone()
+            if not reserved:
+                rows=active_rows(state,json.loads((state/"auto-reference-roster.json").read_text()),day)
+                weights=boosts(state,rows,day)
+        m=reserve(state,a.gender,day,weights)
         print("Reserved:",m["id"],m["idol"],m["concept"],flush=True)
         def report(stage,error=None):
             try:
