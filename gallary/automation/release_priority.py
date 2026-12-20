@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import re
 import time
+from http.client import HTTPException
 from urllib.parse import urlencode, urlparse, parse_qs
 from collect_candidates import request_json
 from international_trends import name_key
@@ -52,7 +53,7 @@ def refresh_music(state,rows,day):
             date=newest(items,aid,row["group_name"],day)
             cache[gid]=dict(artist=aid,at=time.time(),date=date)
             checked+=1
-        except (OSError,KeyError,ValueError,TypeError,IndexError) as exc:
+        except (OSError,HTTPException,KeyError,ValueError,TypeError,IndexError,AttributeError) as exc:
             print("Song lookup unavailable",gid,type(exc).__name__,flush=True)
         time.sleep(3.1)
     atomic(path,cache)
@@ -61,14 +62,17 @@ def refresh_music(state,rows,day):
 
 def boosts(state,rows,day):
     try:cache=refresh_music(state,rows,day)
-    except (OSError,ValueError):return {}
+    except (OSError,ValueError,TypeError,AttributeError) as exc:
+        print("Release check unavailable",type(exc).__name__,flush=True)
+        return {}
     weights={}
     for r in rows:
         gid=r["group_id"]
         entry=cache.get(gid,{})
         if not 0<=time.time()-entry.get("at",0)<86400:continue
         if entry.get("artist")!=parse_qs(urlparse(r.get("release_source","")).query).get("id",[""])[0]:continue
-        value=multiplier(entry.get("date"),day)
+        try:value=multiplier(entry.get("date"),day)
+        except (TypeError,ValueError):continue
         if value>1 and gid not in weights:
             weights[gid]=value
             print("CHECK new song",r["group_name"],entry["date"],value,flush=True)
