@@ -47,7 +47,7 @@ def extract(text,name,url):
         out.append(fact);seen.add(frozenset(words));categories.add(category)
         if len(out)>=3:break
     return out
-def research(row):
+def biography(row):
     url=row.get("profile_article","")
     title=page_title(url)
     api="https://en.wikipedia.org/w/api.php?"+urlencode({"action":"query","prop":"extracts|info","inprop":"url","explaintext":"1","exsectionformat":"wiki","redirects":"1","titles":title,"format":"json","formatversion":"2"})
@@ -57,3 +57,20 @@ def research(row):
     result=extract(p["extract"][:60000],row["idol"],p.get("fullurl",url))
     if len(result)<2:raise RuntimeError("Not enough distinctive sourced facts; skip this candidate")
     return {**row,"features":[f["text"] for f in result],"feature_sources":result}
+
+def research(row):
+    try:
+        if row.get("profile_article"):return biography(row)
+    except (RuntimeError,ValueError,KeyError,OSError,TypeError):
+        if not row.get("releases"):raise
+    source=row.get("release_source","")
+    if not source.startswith("https://itunes.apple.com/lookup?"):
+        raise RuntimeError("No verified catalog for group facts")
+    facts=[]
+    for date,title in row.get("releases",[]):
+        text=f'{row["group_name"]} released "{title}" on {date}.'
+        if usable(text) and not any(title==f["evidence"] for f in facts):
+            facts.append(dict(text=text,source=source,evidence=title))
+        if len(facts)==2:break
+    if not facts:raise RuntimeError("No verified artist or group facts")
+    return {**row,"features":[f["text"] for f in facts],"feature_sources":facts}
