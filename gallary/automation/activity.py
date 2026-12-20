@@ -1,6 +1,6 @@
 """Filter the licensed roster by current membership, releases and recent international interest."""
 import datetime as dt
-import json, math, re, time
+import json, re, time
 from urllib.parse import urlencode
 from collect_candidates import request_json, views
 from international_trends import entity_info, name_key, page_name
@@ -58,6 +58,7 @@ def score(row):
 
 def refresh(state,day):
     rows=json.loads((state/"auto-reference-roster.json").read_text())
+    stamp=dt.date.fromisoformat(rows[0]["trend_date"]).isoformat()
     groups={}
     for r in rows:
         if popular(r):groups.setdefault(r["group_id"],[]).append(r)
@@ -83,11 +84,15 @@ def refresh(state,day):
         except (OSError,ValueError,KeyError,TypeError,IndexError) as e:
             print("CHECK unavailable",gid,type(e).__name__,flush=True)
     if not signals:raise RuntimeError("No current releases and members verified")
-    atomic(state/"current-activity.json",signals)
+    atomic(state/("current-activity-"+stamp+".json"),signals)
     print("CHECK verified",len(signals),flush=True)
 
 def active_rows(state,rows,day):
-    evidence=json.loads((state/"current-activity.json").read_text())
+    if not rows:return []
+    stamp=dt.date.fromisoformat(rows[0]["trend_date"]).isoformat()
+    path=state/("current-activity-"+stamp+".json")
+    if not path.is_file():refresh(state,day)
+    evidence=json.loads(path.read_text())
     out=[]
     for row in rows:
         m=evidence.get(row["group_id"]+":"+row["id"])
