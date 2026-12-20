@@ -54,7 +54,7 @@ def expand(state,day,pilot=False):
                       group_growth_7d=v[4],overseas_chart_scores=chart,chart_countries_checked=len(sources),
                       overseas_chart_sources={k:sources[k] for k in chart if k in sources})
             if not popular(info):continue
-            date=last_release(name,entity,day)
+            date=last_release(name,entity,day,info)
             if not date:continue
             names=current_names(article)
             matched=[]
