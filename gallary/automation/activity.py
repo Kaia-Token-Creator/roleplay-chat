@@ -116,10 +116,10 @@ def active_rows(state,rows,day):
     # Prefer the newest verified membership for a given artist and group.
     return list({(r["group_id"],r["id"]):r for r in sorted(out,key=lambda r:r["trend_date"])}.values())
 
-def draw(candidates,rng):
+def draw(candidates,rng,release_weights=None):
     # Give groups a vote independent of roster size, then favor trending members.
     groups={}
     for pair in candidates:groups.setdefault(pair[0]["group_id"],[]).append(pair)
     pools=list(groups.values())
-    group=rng.choices(pools,weights=[max(score(r) for r,c in g) for g in pools],k=1)[0]
+    group=rng.choices(pools,weights=[max(score(r) for r,c in g)*(release_weights or {}).get(g[0][0]["group_id"],1) for g in pools],k=1)[0]
     return rng.choices(group,weights=[score(r) for r,c in group],k=1)[0]
