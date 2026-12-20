@@ -33,7 +33,7 @@ def is_member(row,entity,names):
     keys.add(name_key(page_name(row["profile_article"])))
     return bool(names & keys)
 
-def last_release(group,entity,day):
+def last_release(group,entity,day,details=None):
     if claims(entity,"P576"):return None
     for s in claims(entity,"P2850"):
         aid=str(s["mainsnak"].get("datavalue",{}).get("value",""))
@@ -43,7 +43,13 @@ def last_release(group,entity,day):
         if not items or name_key(items[0].get("artistName",""))!=name_key(group):continue
         dates=[dt.date.fromisoformat(x["releaseDate"][:10]) for x in items[1:] if str(x.get("artistId"))==aid and x.get("releaseDate")]
         recent=[d for d in dates if 0<=(day-d).days<=180]
-        if recent:return max(recent).isoformat()
+        if recent:
+            if details is not None:
+                details["release_source"]=url
+                details["releases"]=sorted({(x["releaseDate"][:10],x["collectionName"]) for x in items[1:]
+                    if str(x.get("artistId"))==aid and x.get("releaseDate") and x["releaseDate"][:10]<=str(day)
+                    and x.get("collectionName") and x["collectionName"].isascii() and len(x["collectionName"])<=65},reverse=True)[:5]
+            return max(recent).isoformat()
     return None
 
 def popular(r):
@@ -68,12 +74,13 @@ def refresh(state,day):
         first=group[0]
         try:
             time.sleep(.5)
-            date=last_release(first["group_name"],entities.get(gid,{}),day)
+            details={}
+            date=last_release(first["group_name"],entities.get(gid,{}),day,details)
             if not date:continue
             names=current_names(first["group_article"])
             for row in group:
                 if not is_member(row,entities.get(row["id"],{}),names):continue
-                metrics={"last_release":date,"checked":str(day),"trend":row["trend_date"]}
+                metrics={**details,"last_release":date,"checked":str(day),"trend":row["trend_date"]}
                 try:
                     time.sleep(.2)
                     v=views(row["profile_article"],day)
@@ -99,8 +106,15 @@ def active_rows(state,rows,day):
         if not m or m["trend"]!=row["trend_date"] or not popular(row):continue
         if not 0<=(day-dt.date.fromisoformat(m["checked"])).days<=7:continue
         if not 0<=(day-dt.date.fromisoformat(m["last_release"])).days<=180:continue
-        out.append({**row,**{k:v for k,v in m.items() if k.startswith("idol_")}})
-    return out
+        out.append({**row,**{k:v for k,v in m.items() if k.startswith("idol_") or k in ("releases","release_source")}})
+    extra=state/"recent-members.json"
+    if extra.is_file():
+        for row in json.loads(extra.read_text()):
+            if not popular(row) or not 0<=(day-dt.date.fromisoformat(row["trend_date"])).days<=7:continue
+            if not 0<=(day-dt.date.fromisoformat(row["last_release"])).days<=180:continue
+            out.append(row)
+    # Prefer the newest verified membership for a given artist and group.
+    return list({(r["group_id"],r["id"]):r for r in sorted(out,key=lambda r:r["trend_date"])}.values())
 
 def draw(candidates,rng):
     # Give groups a vote independent of roster size, then favor trending members.
