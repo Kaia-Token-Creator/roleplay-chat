@@ -1,5 +1,5 @@
-import {openZip} from './archive.js'
-import {tags,check,describe,suffix} from './shorts.js'
+import {openZips} from './archive.js'
+import {tags,check,describe,suffix,currentItem} from './shorts.js'
 const node=(tag,text,cls)=>{
   const n=document.createElement(tag)
   if(text!=null)n.textContent=text
@@ -40,7 +40,7 @@ function renderJob(j,act){
   bar.max=n;bar.value=done
   const caption=node('strong','전체 '+n+'　성공 '+done+'　실패 '+failed+'　대기 '+ (count('queued')+count('retrying'))+'　진행 '+(count('running')+count('processing')))
   box.append(head,caption,bar)
-  const current=j.items.find(i=>i.state!=='done')
+  const current=currentItem(j.items)
   const stopped=current?.state==='failed'
   if(stopped)box.append(node('p','업로드 중지 · '+current.episode+'화 '+current.part+' 재시도 후 다음 편이 진행됩니다.','error'))
   else if(j.paused)box.append(node('p','일시정지됨','error'))
@@ -62,6 +62,23 @@ function renderJob(j,act){
   }
   return box
 }
+export async function registerBatch(post,payload,stage,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  let failures=0
+  for(;;){
+    try{
+      const result=await post('enqueue',payload)
+      if(result.ok)return
+      if(!result.wait)throw Error('대기열 등록 결과를 확인하세요.')
+      failures=0
+      stage.textContent=(result.wait==='lease'?'유튜브 전송 중':'대기열 갱신 중')+' · 등록 대기 중 · 임시 파일을 다시 올리지 않고 자동 재시도합니다. 창을 닫지 마세요.'
+    }catch(err){
+      if(!(err instanceof TypeError||err instanceof SyntaxError||err.status>=500)||++failures>5)throw err
+      stage.textContent='등록 응답 확인 중 · 자동 재시도 '+failures+'/5 · 창을 닫지 마세요.'
+    }
+    await wait(3000+Math.random()*1500)
+  }
+}
+
 export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
   const base='/api/admin/yt/'
   const post=(a,b={})=>adminCall(base+a,'POST',b)
@@ -70,7 +87,7 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
   app.append(tabs,works,panel)
   let jobs=[],settings={},busy=false,selection=0,items=[],loaded=false,generation=0
   const box=node('section',null,'yt-box'),zip=node('input'),cast=node('input'),keywords=node('textarea'),hint=node('p','','muted'),rows=node('div'),stage=node('p',null,'yt-progress')
-  zip.type='file';zip.accept='.zip,application/zip'
+  zip.type='file';zip.multiple=true;stage.setAttribute('role','status');zip.accept='.zip,application/zip'
   cast.placeholder='선택 · 예) 유이안, 박지빈, 김시은'
   keywords.placeholder='#직접입력 또는 자동 생성'
   const detail=node('details'),preview=node('pre')
@@ -103,6 +120,9 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
     const warn=e=>{e.preventDefault();e.returnValue=''}
     window.addEventListener('beforeunload',warn)
     try{
+      msg.textContent=''
+      stage.textContent='기존 대기열과 중복 확인 중…'
+      await post('preflight',{id:d.id,title:d.title,items:items.map(({episode,part})=>({episode,part}))})
       if(!keywords.value.trim()){stage.textContent='작품 해시태그 생성 중…';await auto()}
       d.tags=tags(keywords.value)
       if(!d.tags)throw Error('해시태그를 확인하세요.')
@@ -125,7 +145,7 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
       }
       stage.textContent='작품 게시 및 대기열 등록 중…'
       const id=await submit(d)
-      await post('enqueue',{id,items:batch,tags:d.tags})
+      await registerBatch(post,{id,items:batch,tags:d.tags,replay:true},stage)
       stage.textContent='전송 완료'
       await reload()
     }catch(e){stage.textContent='';msg.textContent=e.message;msg.className='error';throw e}
@@ -179,7 +199,7 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
     panel.replaceChildren(state,...jobs.map(j=>renderJob(j,act)))
     if(!jobs.length)panel.append(node('p','아직 전송한 작품이 없어요. 작품 관리에서 ZIP을 선택하세요.','muted'))
   }
-  box.append(node('strong','유튜브 쇼츠'),field('편집본 ZIP · 선택',zip),hint)
+  box.append(node('strong','유튜브 쇼츠'),field('같은 작품의 편집본 ZIP · 최대 10개 동시 선택',zip),hint)
   const more=node('section')
   more.append(field('출연 배우',cast),field('해시태그 · 비워두면 작품당 한 번 자동 생성',keywords),button('해시태그 생성',auto),rows,detail,stage,run)
   more.hidden=true;box.append(more)
@@ -190,20 +210,21 @@ export function uploads({app,f,top,save,msg,adminCall,auth,values,submit}){
   }
   f.addEventListener('reset',reset)
   zip.onchange=async()=>{
-    const file=zip.files[0]
+    const files=Array.from(zip.files)
     reset()
-    if(!file)return
+    if(!files.length)return
     const seq=selection
     try{
-      hint.textContent=file.name+' 확인 중…'
+      if(files.length>10)throw Error('ZIP은 최대 10개까지 선택하세요.')
+      hint.textContent=files.length+'개 ZIP 확인 중…'
       await refresh()
-      const a=await openZip(file)
       if(seq!==selection)return
       const j=jobs.find(x=>x.drama===values().id)
-      const old=new Set(j?.items.map(key)||[])
-      items=a.items.filter(i=>!old.has(key(i)))
+      const a=await openZips(files,j?.items)
+      if(seq!==selection)return
+      items=a.items
       if(j?.tags)keywords.value=j.tags
-      hint.textContent=file.name+' · '+items.length+'편 · JPG '+items.filter(i=>i.image).length+'장 · 기존 '+(a.items.length-items.length)+'편 제외'+(a.legacy?' · 파일명에서 읽었어요. 누락된 기호를 확인하세요.':' · 제목 기호 복원 완료')
+      hint.textContent='ZIP '+files.length+'개 · '+items.length+'편 · JPG '+items.filter(i=>i.image).length+'장'+(a.legacy?' · 파일명에서 읽은 제목의 기호를 확인하세요.':' · 제목 기호 복원 완료')
       for(const i of items){
         const input=node('input')
         input.value=i.title;input.maxLength=100-suffix.length

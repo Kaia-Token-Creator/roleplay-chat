@@ -1,5 +1,5 @@
 import {youtube,connect,finish} from './youtube.js'
-import {tags,check,order} from './public/shorts.js'
+import {tags,check,order,validateSlots,slot,currentItem} from './public/shorts.js'
 const json=(d,status=200)=>Response.json(d,{status,headers:{'cache-control':'no-store'}})
 const fail=m=>{throw Error(m)}
 const sql=(e,q,...a)=>a.length?e.DB.prepare(q).bind(...a):e.DB.prepare(q)
@@ -16,8 +16,7 @@ export async function callback(e,u){
   try{await finish(e,u);return new Response('채널 연결 완료 • 이 창을 닫고 관리자에서 새로고침하세요.',{headers:{'Content-Type':'text/plain;charset=utf-8','Referrer-Policy':'no-referrer'}})}
   catch(err){return new Response(err.message,{status:400,headers:{'Content-Type':'text/plain;charset=utf-8','Referrer-Policy':'no-referrer'}})}
 }
-const slot=i=>i.episode+'-'+i.part
-const first=d=>d.items.find(i=>i.state!=='done')
+const first=d=>currentItem(d.items)
 const blocked=d=>first(d)?.state==='failed'
 const available=d=>!d.paused&&!!first(d)&&!blocked(d)
 const retryLimit=3
@@ -61,26 +60,45 @@ async function stage(e,req,kind){
 async function settings(e){
   return {bucket:!!e.SHORTS,oauth:!!(e.YOUTUBE_CLIENT_ID&&e.YOUTUBE_CLIENT_SECRET),linked:!!(e.YOUTUBE_REFRESH_TOKEN||await config(e,'token')),ai:!!e.OPENAI_API_KEY}
 }
+async function preflight(e,{id,title,items}){
+  if(!id){
+    const found=await sql(e,'SELECT id FROM dramas WHERE trim(title)=?',String(title||'').trim()).first()
+    if(found)fail('등록된 작품의 수정 버튼에서 ZIP을 추가하세요.')
+  }else if(!await sql(e,'SELECT id FROM dramas WHERE id=?',id).first())fail('작품을 찾을 수 없습니다.')
+  const row=id&&await get(e,id)
+  validateSlots(items,row?JSON.parse(row.data).items:[])
+  return {ok:true}
+}
+function waiting(b,wait){
+  // Older clients assume every 2xx response is a completed registration.
+  if(!b.replay)fail('전송 또는 갱신 중입니다. 잠시 후 다시 시도하세요.')
+  return {ok:false,wait}
+}
 export async function enqueue(e,b){
   const s=await settings(e)
   if(!s.oauth||!s.linked||!s.bucket)fail('저장소 및 채널 연결을 먼저 확인하세요.')
   const {id,items}=b
   const drama=await sql(e,'SELECT title,synopsis,link FROM dramas WHERE id=?',id).first()
-  if(!drama||!Array.isArray(items)||!items.length||items.length>100)fail('작품 및 영상 목록 확인 필요')
+  if(!drama)fail('작품 및 영상 목록 확인 필요')
+  validateSlots(items)
   const row=await get(e,id)
-  if(row?.lease>Date.now())fail('전송 중인 영상이 끝난 뒤 다시 시도하세요.')
   const d=row?JSON.parse(row.data):{items:[],paused:false}
+  // Private staging keys identify the exact request even after later appends or R2 cleanup.
+  const previous=new Map(d.items.map(i=>[slot(i),i]))
+  if(b.replay&&items.every(i=>{
+    const old=previous.get(slot(i))
+    return old&&old.video===i.video&&old.image===(i.image||null)&&old.title===i.title.trim()
+  }))return {ok:true}
+  validateSlots(items,d.items)
+  if(row?.lease>Date.now())return waiting(b,'lease')
   Object.assign(d,drama,{tags:tags(b.tags)})
   if(!d.tags)fail('해시태그를 확인하세요.')
   check(d)
   const keys=items.flatMap(x=>[x.video,x.image].filter(Boolean))
   const files=new Map((await list(e,'SELECT k,size FROM yt_files WHERE claimed=0 AND k IN (SELECT value FROM json_each(?))',JSON.stringify(keys))).map(f=>[f.k,f.size]))
   if(files.size!==keys.length)fail('임시 파일이 만료됐거나 이미 등록됐습니다.')
-  const existing=new Set(d.items.map(slot))
   for(const i of items){
     if(![i.episode,i.part].every(x=>Number.isInteger(x)&&x>0&&x<100000)||!i.video?.startsWith('video/')||i.image&&!i.image.startsWith('image/'))fail('파일 정보 오류')
-    if(existing.has(slot(i)))fail(slot(i)+' 이미 등록된 회차입니다.')
-    existing.add(slot(i))
     const item={episode:i.episode,part:i.part,title:i.title.trim(),video:i.video,image:i.image||null,size:files.get(i.video),state:'queued'}
     check(d,item)
     d.items.push(item)
@@ -88,10 +106,17 @@ export async function enqueue(e,b){
   d.items.sort(order)
   if(JSON.stringify(d).length>450000)fail('작품별 최대 기록 용량 초과')
   d.batch=crypto.randomUUID()
-  const save=row?update(e,row,d):sql(e,'INSERT INTO yt_queue VALUES(?,?,1,0,1,?)',id,JSON.stringify(d),Date.now())
-  // Claim private media only if our compare-and-swap actually saved the batch.
-  const result=await e.DB.batch([save,sql(e,'UPDATE yt_files SET claimed=1 WHERE k IN (SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM yt_queue WHERE drama=? AND json_extract(data,\'$.batch\')=?)',JSON.stringify(keys),id,d.batch)])
-  changed(result[0])
+  // Recheck file ownership in the same D1 transaction as the versioned write.
+  const packed=JSON.stringify(keys)
+  const guard=' AND (SELECT count(*) FROM yt_files WHERE claimed=0 AND k IN (SELECT value FROM json_each(?)))=? AND EXISTS(SELECT 1 FROM dramas WHERE id=?)'
+  const save=row
+    ?sql(e,'UPDATE yt_queue SET data=?,active=?,version=version+1,updated=? WHERE drama=? AND version=? AND lease<=?'+guard,
+      JSON.stringify(d),+available(d),Date.now(),id,row.version,Date.now(),packed,keys.length,id)
+    :sql(e,'INSERT INTO yt_queue(drama,data,active,lease,version,updated) SELECT ?,?,1,0,1,? WHERE 1'+guard+' ON CONFLICT(drama) DO NOTHING',
+      id,JSON.stringify(d),Date.now(),packed,keys.length,id)
+  const result=await e.DB.batch([save,sql(e,`UPDATE yt_files SET claimed=1 WHERE k IN (SELECT value FROM json_each(?))
+    AND EXISTS(SELECT 1 FROM yt_queue WHERE drama=? AND json_extract(data,'$.batch')=?)`,packed,id,d.batch)])
+  if(!result[0].meta.changes)return waiting(b,'version')
   return {ok:true}
 }
 function summary(row){
@@ -143,11 +168,15 @@ export async function admin(req,e,action){
       return json({settings:await settings(e),jobs:rows.map(summary)})
     }
     if(req.method==='PUT'&&['video','image'].includes(action))return json(await stage(e,req,action))
-    if(req.method!=='POST'||Number(req.headers.get('content-length'))>200000)fail('요청 확인 필요')
+    if(req.method!=='POST'||Number(req.headers.get('content-length'))>(action==='enqueue'?600000:200000))fail('요청 확인 필요')
     const b=await req.json()
     if(action==='connect')return json(await connect(e))
     if(action==='tags')return json(await generate(e,b))
-    if(action==='enqueue')return json(await enqueue(e,b))
+    if(action==='preflight')return json(await preflight(e,b))
+    if(action==='enqueue'){
+      const result=await enqueue(e,b)
+      return json(result,result.wait?202:200)
+    }
     if(action==='control')return json(await control(e,b))
     fail('요청 오류')
   }catch(err){return json({error:err.message.slice(0,300)},400)}
@@ -238,6 +267,9 @@ export async function scheduled(e,time){
   if(new Date(time).getUTCMinutes()===0){
     await init(e)
     const stale=await list(e,'SELECT k FROM yt_files WHERE claimed=0 AND ts<? LIMIT 15',Date.now()-86400000)
-    for(const f of stale)await drop(e,f.k)
+    for(const f of stale){
+      const expired=await sql(e,'DELETE FROM yt_files WHERE k=? AND claimed=0',f.k).run()
+      if(expired.meta.changes)await e.SHORTS.delete(f.k)
+    }
   }
 }

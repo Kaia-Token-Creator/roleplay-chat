@@ -1,4 +1,4 @@
-import {order} from './shorts.js'
+import {order,validateSlots} from './shorts.js'
 const table=Uint32Array.from({length:256},(_,i)=>{
   for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0)
   return i
@@ -55,7 +55,7 @@ async function directory(zip){
 export async function openZip(zip){
   const files=await directory(zip)
   const videos=[...files.keys()].filter(s=>/\.mp4$/i.test(s))
-  if(!videos.length||videos.length>100)throw Error('한 번에 MP4 1~100개를 선택하세요.')
+  if(!videos.length||videos.length>100)throw Error('ZIP 하나당 MP4 1~100개를 선택하세요.')
   const metas=[...files.keys()].filter(s=>/(^|\/)metadata\.json$/i.test(s))
   if(metas.length>1)invalid()
   const meta=metas[0],prefix=meta?.slice(0,-13)||''
@@ -65,14 +65,30 @@ export async function openZip(zip){
     return {episode:+m[1],part:+m[2],title:m[3],file}
   })
   if(!Array.isArray(raw)||raw.length!==videos.length)invalid()
+  validateSlots(raw)
   const seen=new Set()
   const items=raw.map(({episode,part,title,file,thumbnail})=>{
-    const path=prefix+clean(file),slot=episode+'-'+part
-    if(![episode,part].every(i=>Number.isInteger(i)&&i>0&&i<100000)||typeof title!=='string'||!title.trim()||seen.has(slot)||seen.has(path)||!videos.includes(path))invalid()
-    seen.add(slot);seen.add(path)
+    const path=prefix+clean(file)
+    if(typeof title!=='string'||!title.trim()||seen.has(path)||!videos.includes(path))invalid()
+    seen.add(path)
     const jpg=thumbnail?prefix+clean(thumbnail):[...files.keys()].find(s=>/\.jpe?g$/i.test(s)&&s.replace(/\.jpe?g$/i,'')===path.slice(0,-4))
     if(jpg&&(!files.has(jpg)||!/\.jpe?g$/i.test(jpg)))invalid()
-    return {episode,part,title:title.trim(),video:files.get(path),image:files.get(jpg)}
+    return {episode,part,title:title.trim(),video:files.get(path),image:jpg?{...files.get(jpg)}:undefined}
   }).sort(order)
   return {items,legacy:!meta}
+}
+
+export async function openZips(files,existing=[]){
+  if(!files.length||files.length>10)throw Error('같은 작품의 ZIP을 1~10개 선택하세요.')
+  const items=[]
+  let legacy=false
+  for(const file of files){
+    try{
+      const zip=await openZip(file)
+      items.push(...zip.items)
+      legacy ||= zip.legacy
+      validateSlots(items,existing)
+    }catch(err){throw Error(file.name+' · '+err.message)}
+  }
+  return {items:items.sort(order),legacy}
 }

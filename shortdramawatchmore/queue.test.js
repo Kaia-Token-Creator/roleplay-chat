@@ -186,3 +186,88 @@ test('ambiguous playlist creation never creates a second playlist',async()=>{
   assert((await status()).uncertain)
   assert((await status()).paused)
 })
+
+import {registerBatch} from './public/upload.js'
+function extra(db,episode,part=1){
+  const video='video/new'+episode+'-'+part
+  db.prepare('INSERT INTO yt_files VALUES(?,?,0,?)').run(video,15,Date.now())
+  return {id:'a',replay:true,tags:'#추가',items:[{episode,part,video,title:'추가'}]}
+}
+test('preflight and enqueue reject duplicate slots before claiming media',async()=>{
+  const {env,db}=await seed()
+  const b=extra(db,3)
+  for(const items of [[...b.items,...b.items],[{...b.items[0],episode:2}]]){
+    for(const action of ['preflight','enqueue'])assert.match((await call(env,action,{...b,items})).error,/중복/)
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM yt_files WHERE claimed=0').get().n,1)
+})
+test('live transfer, CAS loss and lost response retry only registration',async()=>{
+  const {db,env,run,yt,status,calls}=await seed()
+  const b=extra(db,3)
+  const entered=Promise.withResolvers(),release=Promise.withResolvers()
+  yt.thumbnail=async()=>{entered.resolve();await release.promise}
+  const running=run()
+  await entered.promise
+  assert((await call(env,'preflight',b)).ok)
+  const original=env.DB.batch
+  let conflict=true,attempts=0
+  env.DB.batch=stmts=>{
+    if(stmts.length===2&&conflict){
+      conflict=false
+      db.exec("UPDATE yt_queue SET version=version+1,data=json_set(data,'$.marker',42)")
+    }
+    return original(stmts)
+  }
+  const stage={},messages=[]
+  await registerBatch(async(action,payload)=>{
+    assert.equal(action,'enqueue')
+    assert.equal(payload,b)
+    const r=await call(env,action,payload)
+    if(++attempts===3){assert(r.ok);throw new TypeError('response lost')}
+    return r
+  },b,stage,async()=>{
+    messages.push(stage.textContent)
+    if(attempts===1){release.resolve();await running}
+    if(attempts<=2)assert.equal(db.prepare('SELECT claimed FROM yt_files WHERE k=?').get(b.items[0].video).claimed,0)
+    assert(attempts<=3)
+  })
+  assert.match(messages[0],/전송 중/)
+  assert.match(messages[1],/갱신 중/)
+  assert.equal(attempts,4)
+  const j=await status()
+  assert.equal(j.list,'list')
+  assert.equal(j.items[0].state,'done')
+  assert.deepEqual(j.items.map(i=>i.episode),[1,2,3,10])
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM yt_queue').get().data).marker,42)
+  assert.deepEqual(calls,[1])
+  assert.equal(db.prepare('SELECT claimed FROM yt_files WHERE k=?').get(b.items[0].video).claimed,1)
+})
+test('simultaneous first inserts merge on retry and reject competing slots',async()=>{
+  const {env,db}=setup()
+  await call(env,'status')
+  const a=extra(db,7),b=extra(db,9),c=extra(db,8)
+  c.items[0].episode=7
+  const results=await Promise.all([enqueue(env,a),enqueue(env,b)])
+  for(const [n,r] of results.entries())if(r.wait)assert((await enqueue(env,[a,b][n])).ok)
+  await assert.rejects(enqueue(env,c),/중복/)
+  assert.equal(db.prepare('SELECT sum(claimed) n FROM yt_files').get().n,2)
+})
+test('earlier additions preserve failed item, manual retry and playlist',async()=>{
+  const {db,env,run,yt,status,calls}=await seed()
+  await run();await run()
+  yt.add=async()=>{throw Error('failed')}
+  for(let i=0;i<4;i++){
+    db.exec("UPDATE yt_queue SET data=json_set(data,'$.until',0)")
+    await run()
+  }
+  await enqueue(env,extra(db,4))
+  await run()
+  assert((await status()).paused)
+  assert((await call(env,'control',{id:'a',action:'resume'})).error)
+  yt.add=async()=>{}
+  await call(env,'control',{id:'a',action:'retry',slot:'10-1'})
+  await run()
+  assert.equal((await status()).items.at(-1).state,'done')
+  await run()
+  assert.deepEqual(calls,[1,2,10,4])
+})
