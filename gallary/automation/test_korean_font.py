@@ -18,15 +18,12 @@ class KoreanFontTests(unittest.TestCase):
         def pixels(name):
             m=dict(idol="Wonhee (원희)",group_name="ILLIT (아일릿)",korean_name=name,
                    birth_date="2007-06-26",features=["Won a rookie award","Korean fact 원희"],concept="office worker")
-            page=render.profile_pages(m)[0]
-            self.assertIn("Name: Wonhee",page)
-            self.assertNotIn("Korean name",page)
-            self.assertFalse(render.CJK.search(page))
+            card=render.intro_card(m,pic,render.DEFAULT_THEME)
             self.assertEqual(render.display_name(m),"Wonhee")
             self.assertFalse(render.CJK.search(render.episode_title(m)))
             with patch.object(render,"question_overlay"):
                 cover=render.cover(m,pic).tobytes()
-            return page,render.profile_frame(pic,page,len(page),1,1).tobytes(),cover
+            return card.tobytes(),cover
         self.assertEqual(pixels("민주"),pixels("원희"))
 
     def test_chime_has_three_ascending_notes(self):
@@ -61,14 +58,16 @@ class KoreanFontTests(unittest.TestCase):
             frame=Image.new("RGB",(32,32))
             def fake_ffmpeg(args,**kwargs):
                 Path(args[-1]).touch()
-            with patch.object(render,"cover",return_value=frame),patch.object(render,"profile_pages",return_value=["AB","CD"]),patch.object(render,"profile_frame",return_value=frame),patch.object(render,"interstitial",return_value=frame),patch.object(render,"revealed",return_value=frame),patch.object(render,"end_card",return_value=frame),patch.object(render.shutil,"which",return_value="ffmpeg"),patch.object(render.subprocess,"run",side_effect=fake_ffmpeg),patch.object(render,"audio") as audio:
+            with patch.object(render,"cover",return_value=frame),patch.object(render,"intro_card",return_value=frame),patch.object(render,"countdown_frame",return_value=frame),patch.object(render,"revealed",return_value=frame),patch.object(render,"end_card",return_value=frame),patch.object(render.shutil,"which",return_value="ffmpeg"),patch.object(render.subprocess,"run",side_effect=fake_ffmpeg),patch.object(render,"audio") as audio:
                 render.render(episode)
             events=audio.call_args.args[2]
             v=render.SETTINGS["video"]
-            reveal=v["firstFrameSeconds"]+2*(2/v["profileCharsPerSecond"]+v["profileHoldSeconds"])+v["transitionSeconds"]+v["countdownSeconds"]
+            reveal=v["firstFrameSeconds"]+v["countdownSeconds"]
+            self.assertEqual(reveal,4)
+            self.assertEqual([round(t,4) for t,k in events if k=="count"],[1,2,3])
             expected=[0,v["firstFrameSeconds"]]+[reveal+i*v["revealSecondsEach"] for i in range(3)]
             actual=[t for t,k in events if k=="chime"]
             self.assertEqual(len(actual),len(expected))
             for a,b in zip(actual,expected):self.assertAlmostEqual(a,b)
-            self.assertEqual(sum(k=="key" for _,k in events),2)
+            self.assertEqual(sum(k=="key" for _,k in events),0)
             self.assertEqual(sum(k=="count" for _,k in events),3)
