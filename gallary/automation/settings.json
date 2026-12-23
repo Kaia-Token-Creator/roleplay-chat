@@ -80,17 +80,14 @@
     "flight attendant"
   ],
   "video": {
-    "firstFrameSeconds": 3,
-    "profile": "typewriter and paginate",
+    "firstFrameSeconds": 1,
+    "profile": "centered portrait during countdown",
     "countdownSeconds": 3,
     "revealSecondsEach": 3,
     "endSeconds": 5,
     "endAd": "To download the photos you just saw or see more, visit the link in our profile.",
     "disclosure": "AI-generated fictional fan art",
     "profileImagePosition": 0,
-    "transitionSeconds": 2,
-    "profileCharsPerSecond": 22,
-    "profileHoldSeconds": 1.5,
     "fps": 30,
     "colorThemes": [
       {
