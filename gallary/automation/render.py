@@ -116,12 +116,11 @@ def episode_title(m):
     name=display_name(m)
     group=english_label(m["group_name"])
     question="What if "+name+" were "+concept_phrase(m)+"?"
-    title=question+" : "+group+" "+name+" + Profile"
+    title=question+" : "+group+" "+name
     if len(title)<=100:return title
-    # Preserve the hook and profile suffix even for unusually long names.
-    title=question+" : "+group+" + Profile"
+    title=question+" : "+group
     if len(title)<=100:return title
-    return question[:88].rstrip()+" + Profile"
+    return question if len(question)<=100 else question[:99].rstrip()+"?"
 
 def english_label(value):
     # Use the existing romanized label, never append a Korean alias.
@@ -186,53 +185,38 @@ def cover(m,pic,theme=None):
     draw_block(n,y+8,t["text"])
     question_overlay(d,pic,t,(x,fy+shift,fw,fh))
     q=block("What if "+display_name(m)+" were "+concept_phrase(m)+"?",100,940,3)
-    p=block("+ IDOL PROFILE",58,940,1)
-    bottom=1680; top=bottom-(q[2]*len(q[1])+p[2]+76)
+    bottom=1680; top=bottom-(q[2]*len(q[1])+60)
     d.rounded_rectangle((38,top,1042,bottom),radius=42,fill=rgba(t["card"],150))
-    y=draw_block(q,top+30,t["text"])
-    draw_block(p,y+12,t["accent"])
+    draw_block(q,top+30,t["text"])
     return canvas
 
-def profile_pages(m):
-    probe=ImageDraw.Draw(Image.new("RGB",(W,H)))
-    facts=["Group: "+english_label(m["group_name"]),"Name: "+display_name(m),"Born: "+m["birth_date"]]
-    from profile_facts import usable
-    facts.extend("• "+x for x in m["features"] if usable(x) and not CJK.search(x))
-    lines=[]
-    for item in facts:lines.extend(wrap(probe,item,font(44,False,item),890))
-    return ["\n".join(lines[i:i+8]) for i in range(0,len(lines),8)]
-
-def profile_frame(pic,full_text,visible,page,total,theme=None):
-    t=theme or DEFAULT_THEME
+def intro_card(m,pic,t):
     im=Image.new("RGB",(W,H),t["background"])
-    # Full portrait fits without cropping; blurred backdrop fills the sides.
-    top=pic.resize((W,H)).crop((0,0,W,980)).filter(ImageFilter.GaussianBlur(40))
-    im.paste(top,(0,0))
-    portrait=ImageOps.contain(pic,(W,1040),Image.Resampling.LANCZOS)
-    im.paste(portrait,((W-portrait.width)//2,0))
     d=ImageDraw.Draw(im)
-    d.rectangle((0,1030,W,H),fill=t["background"])
-    d.text((88,1070),"IDOL PROFILE & FUN FACTS",font=font(43),fill=t["accent"])
-    d.text((990,1080),f"{page}/{total}",font=font(30),fill=t["text"],anchor="ra")
-    d.text((88,1138),"AI-recreated portrait",font=font(29,False),fill=t["muted"])
-    remaining=visible
-    for i,line in enumerate(full_text.split("\n")):
-        n=max(0,min(len(line),remaining))
-        d.text((88,1210+i*65),line[:n],font=font(44,False,line),fill=t["text"])
-        remaining-=len(line)+1
+    centered(d,"Let's reimagine",145,65,t["accent"],theme=t)
+    centered(d,display_name(m)+" as "+concept_phrase(m)+"!",249,80,width=944,max_lines=2,theme=t)
+    # Keep the entire portrait still and clear of both the caption and the timer.
+    portrait=ImageOps.contain(pic,(W,1008),Image.Resampling.LANCZOS)
+    x,y=(W-portrait.width)//2,(H-portrait.height)//2
+    d.rounded_rectangle((x-14,y-14,W-x+14,H-y+14),radius=18,fill=t["card"],outline=t["line"],width=3)
+    im.paste(portrait,(x,y))
+    d.text((540,1510),"AI FAN ART",font=font(31),anchor="mm",fill=t["muted"])
     return im
 
-def interstitial(m,number=None,theme=None):
-    t=theme or theme_for(m)
-    im=Image.new("RGB",(W,H),t["background"])
+def countdown_frame(card,n,phase,t):
+    im=card.copy()
     d=ImageDraw.Draw(im)
-    for radius in (390,420,455):
-        d.ellipse((540-radius,960-radius,540+radius,960+radius),outline=t["line"],width=4)
-    if number is None:
-        centered(d,"Let's reimagine "+display_name(m)+" as "+concept_phrase(m)+"!",620,82,max_lines=5,theme=t)
-    else:
-        d.text((540,950),str(number),font=font(420),fill=t["highlight"],anchor="mm",stroke_width=6,stroke_fill=t["line"])
-    centered(d,"FICTIONAL AI TRANSFORMATION",1510,35,t["muted"],max_lines=1,theme=t)
+    for x in (195,885):
+        d.line((x,505,x,1415),fill=t["line"],width=4)
+        y=round(555+810*((3-n+phase)/3))
+        for j in range(12):
+            d.line((x,y-9*j,x,y-9*j-8),fill=t["accent"] if j<4 else t["line"],width=10-j//2)
+        d.ellipse((x-9,y-9,x+9,y+9),fill=t["highlight"])
+    ring=(444,1550,636,1742)
+    d.ellipse(ring,outline=t["line"],width=8)
+    d.arc(ring,-90,270-360*phase,fill=t["accent"],width=8)
+    size=round(116+24*max(0,1-4*phase)**2)
+    d.text((540,1640),str(n),font=font(size),fill=t["highlight"],anchor="mm")
     return im
 
 def revealed(pic,i,theme=None):
@@ -328,18 +312,13 @@ def render(episode):
             if sound:events.append((elapsed,sound))
             rows.append((p,dur));elapsed+=dur
         add(first,v["firstFrameSeconds"],"chime")
-        pages=profile_pages(m)
-        cps=v["profileCharsPerSecond"]
-        # The profile photo first appears here; pagination retains the same photo.
-        if pages:events.append((elapsed,"chime"))
-        for n,page in enumerate(pages,1):
-            # Batch 2 characters per tick to limit temporary files.
-            for end in range(2,len(page)+2,2):
-                count=min(end,len(page))
-                add(profile_frame(images[0],page,count,n,len(pages),theme),2/cps,"key")
-            add(profile_frame(images[0],page,len(page),n,len(pages),theme),v["profileHoldSeconds"])
-        add(interstitial(m,theme=theme),v["transitionSeconds"])
-        for n in (3,2,1):add(interstitial(m,n,theme),v["countdownSeconds"]/3,"count")
+        card=intro_card(m,images[0],theme)
+        events.append((elapsed,"chime"))
+        beat=v["countdownSeconds"]/3
+        steps=max(1,round(beat*min(25,v["fps"])))
+        for n in (3,2,1):
+            for j in range(steps):
+                add(countdown_frame(card,n,j/steps,theme),beat/steps,"count" if j==0 else None)
         for i in (1,2,3):add(revealed(images[i],i,theme),v["revealSecondsEach"],"chime")
         add(end_card(theme),v["endSeconds"])
         timeline=tmp/"frames.txt"
