@@ -5,12 +5,13 @@ from refresh_trends import atomic
 from pathlib import Path
 import re
 import datetime as dt,json,time
-SEED="Aespa|Le Sserafim|Ive (group)|Illit|NewJeans|Nmixx|Itzy|I-dle|Babymonster|Kiss of Life (group)|Hearts2Hearts|KiiiKiii|Meovv|Izna|TripleS|StayC|Rescene|Fifty Fifty (group)|Unis (group)|Young Posse|QWER|Katseye|AllDay Project|Blackpink|Twice|Red Velvet (group)|BTS|Stray Kids|Enhypen|Tomorrow X Together|Ateez|Seventeen (South Korean band)|Riize|BoyNextDoor|TWS (group)|Zerobaseone|NCT Wish|NCT Dream|Cortis (group)|KickFlip|P1Harmony|The Boyz (South Korean band)|Treasure (group)|Nexz|Close Your Eyes (group)|Xikers|&Team|XG (group)|I-dle (group)"
+PRIORITY_TITLES="A2O Lite|A2O LITE|A2O Lite (group)"
+SEED=PRIORITY_TITLES+"|Aespa|Le Sserafim|Ive (group)|Illit|NewJeans|Nmixx|Itzy|I-dle|Babymonster|Kiss of Life (group)|Hearts2Hearts|KiiiKiii|Meovv|Izna|TripleS|StayC|Rescene|Fifty Fifty (group)|Unis (group)|Young Posse|QWER|Katseye|AllDay Project|Blackpink|Twice|Red Velvet (group)|BTS|Stray Kids|Enhypen|Tomorrow X Together|Ateez|Seventeen (South Korean band)|Riize|BoyNextDoor|TWS (group)|Zerobaseone|NCT Wish|NCT Dream|Cortis (group)|KickFlip|P1Harmony|The Boyz (South Korean band)|Treasure (group)|Nexz|Close Your Eyes (group)|Xikers|&Team|XG (group)|I-dle (group)"
 SEED+="|Kep1er|NCT 127|WayV|NCT U|NCT (group)|The Wind (South Korean band)|EvNNe|N.SSign|8Turn|Ampers&One|One Pact|Nowadays (group)|NouerA|AHOF|Alpha Drive One|Idid (group)|Lngshot|NCT WISH|NiziU|NEXZ|Zerobaseone|Boy Story|Plave|Xdinary Heroes|Cravity|Tempest (South Korean band)|TNX (group)|Younite|Pow (group)|82Major|All(H)Ours|Whib|ArRc|B.D.U|Lun8|Big Ocean (group)|Xlov|KickFlip (group)|Cortis|AtHeart|Baby DONT Cry (group)|Baby Don't Cry (group)|Ifeye|KiiiKiii (group)|Say My Name (group)|Say My Name (South Korean girl group)|Hearts2Hearts (group)|Kiss of Life (South Korean girl group)|H1-Key|Wooah|Billlie|Purple Kiss|Lightsum|Weeekly|Fromis 9|Viviz|Artms|Loossemble|Madein|BadVillain|IChillin'|Candy Shop (group)|Class:y|CSR (group)|Unis (South Korean group)|Fifty Fifty (South Korean group)|QWER (band)|KiiiKiii|Katseye (group)|Izna (group)|VVUP|Young Posse (group)|Babymonster (group)|KiiiKiii (girl group)|TripleS (group)|X:IN|Genblue|HITGS"
 SEED="|".join(dict.fromkeys(SEED.split("|")))
-def target_groups():
+def target_groups(titles=SEED):
     ids={}
-    for titles in [SEED.split("|")[i:i+35] for i in range(0,len(SEED.split("|")),35)]:
+    for titles in [titles.split("|")[i:i+35] for i in range(0,len(titles.split("|")),35)]:
         try:data=request_json("https://en.wikipedia.org/w/api.php?"+urlencode(dict(action="query",titles="|".join(titles),redirects=1,prop="pageprops",ppprop="wikibase_item|disambiguation",format="json",formatversion=2)),20)
         except (OSError,ValueError):continue
         for p in data["query"]["pages"]:
@@ -37,8 +38,8 @@ from international_trends import stage_name,page_name,group_start,chart_signals,
 from activity import last_release,current_names,is_member,popular
 from auto_reference import shortlist
 
-def expand(state,day,pilot=False,incremental=False):
-    rows=json.loads((state/"recent-pilot.json").read_text()) if pilot else discover_more(day,target_groups())
+def expand(state,day,pilot=False,incremental=False,titles=SEED):
+    rows=json.loads((state/"recent-pilot.json").read_text()) if pilot else discover_more(day,target_groups(titles))
     def key(r):return r["group_id"],r["id"]
     def prior(name):
         path=state/name
@@ -58,6 +59,7 @@ def expand(state,day,pilot=False,incremental=False):
     for gid,group in groups.items():
         article=group[0]["group_article"]
         name=page_name(article)
+        if name.upper()=="A2O LITE":name="A2O LITE"
         try:
             v=views(article,day)
             time.sleep(.25)
