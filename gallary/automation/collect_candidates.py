@@ -73,21 +73,24 @@ def views(article,day):
     growth=max(-1.,min(3.,(last7-prior7)/(prior7+100)))
     return sum(byday.values()),url,last7,prior7,growth
 
-def normalize(row,day):
+def normalize(row,day,allow_missing_photo=False):
     born=dt.date.fromisoformat(value(row,"birth")[:10])
     if born>day:return None
     sex=qid(value(row,"sex"))
     if sex not in ("Q6581097","Q6581072"):return None
     image=value(row,"image")
-    p=urlsplit(image)
-    if p.hostname!="commons.wikimedia.org" or "/Special:FilePath/" not in p.path:return None
-    file_name=unquote(p.path.split("/Special:FilePath/",1)[1])
-    if not file_name:return None
+    file_name=""
+    if image:
+        p=urlsplit(image)
+        if p.hostname!="commons.wikimedia.org" or "/Special:FilePath/" not in p.path:return None
+        file_name=unquote(p.path.split("/Special:FilePath/",1)[1])
+        if not file_name:return None
+    elif not allow_missing_photo:return None
     person=qid(value(row,"person"));group=qid(value(row,"group"))
     return {"id":person,"idol":value(row,"personLabel"),"group_name":value(row,"groupLabel"),"group_id":group,
         "gender":"male" if sex=="Q6581097" else "female","birth_date":born.isoformat(),
         "profile_source":"https://www.wikidata.org/wiki/"+person,"profile_article":value(row,"article"),
-        "group_article":value(row,"groupArticle"),"commons_file":"https://commons.wikimedia.org/wiki/File:"+quote(file_name.replace(" ","_"),safe=""),
+        "group_article":value(row,"groupArticle"),"commons_file":"https://commons.wikimedia.org/wiki/File:"+quote(file_name.replace(" ","_"),safe="") if file_name else "",
         "commons_filename":file_name,"discovered_date":day.isoformat(),"active":False,
         "reference_approved":False,"distribution_approved":False,"review_status":"pending_activity_and_rights_review"}
 
