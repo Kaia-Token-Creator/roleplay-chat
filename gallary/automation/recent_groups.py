@@ -38,6 +38,23 @@ from international_trends import stage_name,page_name,group_start,chart_signals,
 from activity import last_release,current_names,is_member,popular
 from auto_reference import shortlist
 
+def lite_release(day,info):
+    # A2O has multiple acts. Require the exact LITE credit on each song.
+    url="https://itunes.apple.com/lookup?"+urlencode(dict(id=1794043761,entity="song",country="us",limit=200,sort="recent"))
+    songs=request_json(url,15)["results"]
+    releases=set()
+    for s in songs:
+        if s.get("kind")!="song" or str(s.get("artistId"))!="1794043761":continue
+        if "A2O LITE" not in [x.strip().upper() for x in s.get("artistName","").split("&")]:continue
+        title=s.get("trackName","")
+        if not title or not title.isascii():continue
+        try:date=dt.date.fromisoformat(s["releaseDate"][:10])
+        except (KeyError,ValueError,TypeError):continue
+        if 0<=(day-date).days<=180:releases.add((date.isoformat(),title))
+    if releases:
+        info.update(releases=sorted(releases,reverse=True)[:5],release_source=url)
+        return max(releases)[0]
+
 def expand(state,day,pilot=False,incremental=False,titles=SEED):
     rows=json.loads((state/"recent-pilot.json").read_text()) if pilot else discover_more(day,target_groups(titles))
     def key(r):return r["group_id"],r["id"]
@@ -70,7 +87,7 @@ def expand(state,day,pilot=False,incremental=False,titles=SEED):
                       group_growth_7d=v[4],overseas_chart_scores=chart,chart_countries_checked=len(sources),
                       overseas_chart_sources={k:sources[k] for k in chart if k in sources})
             if not popular(info):continue
-            date=last_release(name,entity,day,info)
+            date=lite_release(day,info) if gid=="Q141752366" and name=="A2O LITE" else last_release(name,entity,day,info)
             if not date:continue
             names=current_names(article)
             matched=[]
@@ -79,6 +96,11 @@ def expand(state,day,pilot=False,incremental=False,titles=SEED):
                 label,source=stage_name(artist,row["profile_article"],row["idol"])
                 if not artist or not re.search("[a-zA-Z]",label) or re.fullmatch("Q[0-9]+",label):continue
                 c={**row,**info,"wikidata_name":row["idol"],"idol":label,"stage_name_source":source,"last_release":date}
+                if gid=="Q141752366" and name=="A2O LITE":
+                    c["idol"]=label.upper()
+                    if row["id"]=="Q141853606" and c["idol"]=="OA" and not row.get("commons_filename"):
+                        c["commons_filename"]="A2O Lite - OA 261001.jpg"
+                        c["commons_file"]="https://commons.wikimedia.org/wiki/File:A2O_Lite_-_OA_261001.jpg"
                 if is_member(c,artist,names):matched.append(c)
             print("CHECK current",name,v[2],date,len(matched),flush=True)
             approved.extend(matched)
