@@ -18,6 +18,10 @@ def multiplier(date, day):
     return 8 if age<3 else 4 if age<7 else 2
 
 def newest(items, artist, name, day):
+    if artist=="1794043761" and name_key(name)=="a2olite":
+        if not items or str(items[0].get("artistId"))!=artist or name_key(items[0].get("artistName","")) not in ("a2o","a2olite"):
+            raise ValueError("A2O artist mismatch")
+        items=[dict(items[0],artistName=name)]+[x for x in items[1:] if "a2olite" in [name_key(part) for part in x.get("artistName","").split("&")]]
     if not items or str(items[0].get("artistId"))!=artist or name_key(items[0].get("artistName",""))!=name_key(name):
         raise ValueError("Artist mismatch")
     first={}
