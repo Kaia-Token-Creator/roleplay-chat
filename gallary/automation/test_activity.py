@@ -48,3 +48,15 @@ class CurrentTests(unittest.TestCase):
         draw(pairs,rng,{"A":8})
         w=score(pairs[0][0])
         self.assertEqual([c.kwargs["weights"] for c in rng.choices.call_args_list],[[8*w,w],[w,w]])
+
+    def test_lite_joint_catalog(self):
+        from recent_groups import lite_release, SEED
+        from release_priority import newest
+        self.assertIn("A2O LITE",SEED.split("|"))
+        day=dt.date(2026,12,24)
+        head=dict(artistId=1794043761,artistName="A2O")
+        lite=dict(head,artistName="A2O & A2O LITE",kind="song",trackName="NEON",releaseDate="2026-10-13")
+        songs=[head,lite,dict(lite,artistName="A2O & A2O SOUL",trackName="Fixture",releaseDate=str(day))]
+        with patch("recent_groups.request_json",return_value={"results":songs}):
+            self.assertEqual(lite_release(day,{}),"2026-10-13")
+        self.assertEqual(newest(songs,"1794043761","A2O LITE",day),"2026-10-13")
