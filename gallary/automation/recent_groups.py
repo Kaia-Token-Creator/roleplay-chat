@@ -6,10 +6,13 @@ from pathlib import Path
 import re
 import datetime as dt,json,time
 SEED="Aespa|Le Sserafim|Ive (group)|Illit|NewJeans|Nmixx|Itzy|I-dle|Babymonster|Kiss of Life (group)|Hearts2Hearts|KiiiKiii|Meovv|Izna|TripleS|StayC|Rescene|Fifty Fifty (group)|Unis (group)|Young Posse|QWER|Katseye|AllDay Project|Blackpink|Twice|Red Velvet (group)|BTS|Stray Kids|Enhypen|Tomorrow X Together|Ateez|Seventeen (South Korean band)|Riize|BoyNextDoor|TWS (group)|Zerobaseone|NCT Wish|NCT Dream|Cortis (group)|KickFlip|P1Harmony|The Boyz (South Korean band)|Treasure (group)|Nexz|Close Your Eyes (group)|Xikers|&Team|XG (group)|I-dle (group)"
+SEED+="|Kep1er|NCT 127|WayV|NCT U|NCT (group)|The Wind (South Korean band)|EvNNe|N.SSign|8Turn|Ampers&One|One Pact|Nowadays (group)|NouerA|AHOF|Alpha Drive One|Idid (group)|Lngshot|NCT WISH|NiziU|NEXZ|Zerobaseone|Boy Story|Plave|Xdinary Heroes|Cravity|Tempest (South Korean band)|TNX (group)|Younite|Pow (group)|82Major|All(H)Ours|Whib|ArRc|B.D.U|Lun8|Big Ocean (group)|Xlov|KickFlip (group)|Cortis|AtHeart|Baby DONT Cry (group)|Baby Don't Cry (group)|Ifeye|KiiiKiii (group)|Say My Name (group)|Say My Name (South Korean girl group)|Hearts2Hearts (group)|Kiss of Life (South Korean girl group)|H1-Key|Wooah|Billlie|Purple Kiss|Lightsum|Weeekly|Fromis 9|Viviz|Artms|Loossemble|Madein|BadVillain|IChillin'|Candy Shop (group)|Class:y|CSR (group)|Unis (South Korean group)|Fifty Fifty (South Korean group)|QWER (band)|KiiiKiii|Katseye (group)|Izna (group)|VVUP|Young Posse (group)|Babymonster (group)|KiiiKiii (girl group)|TripleS (group)|X:IN|Genblue|HITGS"
+SEED="|".join(dict.fromkeys(SEED.split("|")))
 def target_groups():
     ids={}
     for titles in [SEED.split("|")[i:i+35] for i in range(0,len(SEED.split("|")),35)]:
-        data=request_json("https://en.wikipedia.org/w/api.php?"+urlencode(dict(action="query",titles="|".join(titles),redirects=1,prop="pageprops",ppprop="wikibase_item|disambiguation",format="json",formatversion=2)),20)
+        try:data=request_json("https://en.wikipedia.org/w/api.php?"+urlencode(dict(action="query",titles="|".join(titles),redirects=1,prop="pageprops",ppprop="wikibase_item|disambiguation",format="json",formatversion=2)),20)
+        except (OSError,ValueError):continue
         for p in data["query"]["pages"]:
             props=p.get("pageprops",{})
             if "wikibase_item" in props and "disambiguation" not in props:ids[props["wikibase_item"]]=p["title"]
@@ -19,10 +22,11 @@ def discover_more(day,ids):
     for i in range(0,len(ids),16):
         batch=list(ids)[i:i+16]
         q=QUERY.split(" ORDER BY")[0].replace("?group wdt:P136 wd:Q213665 .","VALUES ?group { "+" ".join("wd:"+g for g in batch)+" }").replace("wdt:P463 ?group","(wdt:P463|^wdt:P527) ?group").replace("?article schema:about ?person; schema:isPartOf <https://en.wikipedia.org/> .","OPTIONAL { ?article schema:about ?person; schema:isPartOf <https://en.wikipedia.org/> . }").replace("{cutoff}",str(day))
+        q=q.replace("; wdt:P18 ?image ."," . OPTIONAL { ?person wdt:P18 ?image . }")
         try:
             data=request_json("https://query.wikidata.org/sparql?"+urlencode(dict(query=q,format="json")),45)
             for row in data["results"]["bindings"]:
-                try:r=normalize(row,day)
+                try:r=normalize(row,day,allow_missing_photo=True)
                 except (TypeError,ValueError):continue
                 if r:found.setdefault((r["group_id"],r["id"]),r)
         except (OSError,ValueError) as exc:print("CHECK query",str(exc)[:80])
@@ -33,8 +37,18 @@ from international_trends import stage_name,page_name,group_start,chart_signals,
 from activity import last_release,current_names,is_member,popular
 from auto_reference import shortlist
 
-def expand(state,day,pilot=False):
+def expand(state,day,pilot=False,incremental=False):
     rows=json.loads((state/"recent-pilot.json").read_text()) if pilot else discover_more(day,target_groups())
+    def key(r):return r["group_id"],r["id"]
+    def prior(name):
+        path=state/name
+        if not incremental or not path.exists():return []
+        return [r for r in json.loads(path.read_text()) if 0<=(day-dt.date.fromisoformat(r["trend_date"])).days<=7]
+    ready=prior("recent-members.json")
+    existing={key(r) for r in ready}
+    previous=prior("recent-qualified.json")
+    known={key(r) for r in previous}|existing
+    rows=[r for r in rows if key(r) not in known]
     groups={}
     for row in rows:groups.setdefault(row["group_id"],[]).append(row)
     entities=entity_info(sorted(set(groups)|{r["id"] for r in rows}))
@@ -68,9 +82,14 @@ def expand(state,day,pilot=False):
             approved.extend(matched)
         except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
             print("CHECK unavailable",name,type(e).__name__,flush=True)
+    if not approved and incremental:return
     if not approved:raise RuntimeError("No verified active additions")
-    atomic(state/"recent-qualified.json",approved)
-    licensed=shortlist(approved,state,per_gender=len(approved),max_checks=len(approved))
+    atomic(state/"recent-qualified.json",previous+approved)
+    from portrait_options import extend
+    primary=[r for r in approved if r.get("commons_filename")]
+    licensed=shortlist(primary,state,per_gender=len(primary),max_checks=len(primary))
+    licensed=extend(state,approved,licensed,entities)
+    if not licensed and incremental:return
     if not licensed:raise RuntimeError("No verified photos")
     for row in licensed:
         if not row.get("profile_article"):continue
@@ -79,5 +98,5 @@ def expand(state,day,pilot=False):
             v=views(row["profile_article"],day)
             row.update(idol_views_7d=v[2],idol_growth_7d=v[4])
         except (OSError,ValueError,KeyError,TypeError):pass
-    atomic(state/"recent-members.json",licensed)
+    atomic(state/"recent-members.json",ready+licensed)
     print("CHECK additional licensed",len(licensed),len(set(r["group_id"] for r in licensed)),flush=True)
