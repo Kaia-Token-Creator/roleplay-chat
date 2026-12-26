@@ -1,0 +1,41 @@
+name: KPOP single public YouTube sample
+on:
+  push:
+    branches: [feature/kpop-whatif-gallary]
+    paths: ['.github/workflows/kpop-public-youtube-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kpop-single-public-youtube-2026-12-16
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Start one authorized KPOP public YouTube upload'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify dedicated YouTube channel
+        env:
+          KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
+          KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
+          KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          python3 -m pip install 'google-api-python-client>=2.150,<3' 'google-auth>=2.35,<3'
+          python3 gallary/automation/youtube.py --verify-channel
+      - name: Fetch released sample and verify content hashes
+        run: python3 gallary/automation/public_sample_fetch.py "$RUNNER_TEMP/kpop-public-20261216"
+      - name: Upload publicly to verified channel and check actual visibility
+        env:
+          KPOP_YOUTUBE_CLIENT_ID: ${{ secrets.KPOP_YOUTUBE_CLIENT_ID }}
+          KPOP_YOUTUBE_CLIENT_SECRET: ${{ secrets.KPOP_YOUTUBE_CLIENT_SECRET }}
+          KPOP_YOUTUBE_REFRESH_TOKEN: ${{ secrets.KPOP_YOUTUBE_REFRESH_TOKEN }}
+        run: python3 gallary/automation/youtube.py --episode "$RUNNER_TEMP/kpop-public-20261216" --approved --privacy public
+      - name: Preserve upload ID for duplicate protection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kpop-public-youtube-state
+          path: ${{ runner.temp }}/kpop-public-20261216/youtube.json
+          retention-days: 14
+          if-no-files-found: ignore
