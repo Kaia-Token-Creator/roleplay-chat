@@ -324,6 +324,9 @@ def render(episode):
         timeline=tmp/"frames.txt"
         timeline.write_text("ffconcat version 1.0\n"+"".join(f"file '{p.name}'\nduration {d:.8f}\n" for p,d in rows)+f"file '{rows[-1][0].name}'\n")
         audio(tmp/"sound.wav",elapsed,events)
+        if os.environ.get("KPOP_ENGLISH_VOICE")=="1":
+            from narration import add_voice
+            add_voice(tmp/"sound.wav",display_name(m),concept_phrase(m),v)
         dest=episode/"short.tmp.mp4"
         subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(timeline),"-i",str(tmp/"sound.wav"),"-vf",f"fps={v['fps']},format=yuv420p","-c:v","libx264","-preset","veryfast","-crf","21","-threads","2","-c:a","aac","-b:a","96k","-t",f"{elapsed:.3f}","-movflags","+faststart",str(dest)],check=True)
         dest.replace(episode/"short.mp4")
