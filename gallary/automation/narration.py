@@ -1,5 +1,7 @@
 """Local English narration for KPOP Shorts. Only speech is processed, never the picture."""
 import array
+import json
+import shutil
 import os
 from pathlib import Path
 import subprocess
@@ -88,16 +90,36 @@ def mix(fx,output,lines,synth):
     save_pcm(output,track)
     print("VOICE peak",max(map(abs,track)),"duration",round(len(track)/RATE,3),flush=True)
 
+def f2_speech(lines,folder):
+    python=Path.home()/".cache"/"eolma-tts-v1"/"venv"/"bin"/"python"
+    phrases=list(dict.fromkeys(text for _,_,line,short in lines for text in (line,short) if text))
+    subprocess.run([str(python),"-I",str(Path(__file__).resolve().with_name("voice_f2.py"))],
+        cwd=folder,timeout=75,check=True,text=True,input=json.dumps(phrases),
+        env={k:v for k,v in os.environ.items() if k in ("HOME","PATH","LANG","LD_LIBRARY_PATH")})
+    def fetch(text,path):
+        shutil.copyfile(folder/f"speech-{phrases.index(text)}.wav",path)
+    return fetch
+
 def add_voice(fx,name,role,video):
     # Never lose a scheduled slot or original chimes to an unavailable voice.
     try:
         output=fx.with_name("narrated.wav")
-        mix(fx,output,cues(name,role,video),synth)
+        lines=cues(name,role,video)
+        if os.environ.get("KPOP_ENGLISH_VOICE")=="1":
+            try:
+                mix(fx,output,lines,f2_speech(lines,fx.parent))
+                output.replace(fx)
+                print("VOICE English F2 ready",flush=True)
+                return True
+            except (OSError,RuntimeError,ValueError,EOFError,subprocess.SubprocessError,wave.Error,OverflowError) as exc:
+                print("::warning::F2 unavailable, using local SLT",type(exc).__name__,flush=True)
+        mix(fx,output,lines,synth)
         output.replace(fx)
         return True
     except (OSError,RuntimeError,ValueError,EOFError,subprocess.SubprocessError,wave.Error,OverflowError) as exc:
         print("::warning::KPOP English voice unavailable, preserved effects:",type(exc).__name__,str(exc)[:180],flush=True)
         return False
+
 def synth(phrase,path):
     # ffmpeg's CMU US SLT female voice runs entirely locally.
     path.with_suffix(".txt").write_text(phrase,encoding="utf-8")
